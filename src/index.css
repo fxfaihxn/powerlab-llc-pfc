@@ -112,11 +112,13 @@ small { display:block; color:var(--muted); font-size:12px }
 .pcb-foot { bottom:10px }
 .drawing>svg { position:absolute; inset:37px 0 44px; width:100%; height:calc(100% - 81px); fill:none; stroke:currentColor; stroke-width:2.5; stroke-linejoin:round }
 .drawing text { fill:#eaf7ff; stroke:none; text-anchor:middle; font:500 20px var(--font-mono) }
-.drawing path:not(.particles),.drawing circle { filter:drop-shadow(0 0 4px #42d9ff7a) }
-.gold { color:#ffda65 }
-.drawing .gold path:not(.particles) { filter:drop-shadow(0 0 5px #ffb80099) }
-.particles { stroke:#dcffff; stroke-linecap:round; stroke-dasharray:2 43; stroke-width:4; filter:drop-shadow(0 0 5px var(--cyan)) }
-.gold .particles { stroke:#fff5c6; filter:drop-shadow(0 0 5px var(--gold)) }
+.drawing .gold { color:#ffcc50 }
+.drawing .copper,.drawing .gold {
+  stroke:currentColor; stroke-width:3.8;
+  filter:drop-shadow(0 0 2px currentColor) drop-shadow(0 0 7px color-mix(in srgb,currentColor 48%,transparent))
+}
+.drawing .arrow { fill:#fff; stroke:currentColor; stroke-width:2; paint-order:stroke }
+.drawing .gold .arrow { fill:#fff6b2 }
 .hit { fill:transparent; stroke:transparent; cursor:pointer; pointer-events:all }
 .drawing>svg :not(.hit) { pointer-events:none }
 .drawing>svg .hit { pointer-events:all }
@@ -180,7 +182,11 @@ input[type=range]:disabled { filter:grayscale(1); opacity:.5; cursor:not-allowed
 .loss-bar { height:6px; background:var(--gold); border-radius:5px; overflow:hidden; margin-top:8px }
 .loss-bar div { height:100%; background:var(--cyan) }
 p { font-size:13px; color:#bfcedd }
-.theory { flex:1; gap:6px; justify-content:space-evenly }
+.glass.theory { overflow:visible; flex:1 0 auto; gap:6px; justify-content:space-evenly }
+.theory .formula { flex:none; padding-block:5px; overflow:visible }
+.formula .katex-display { margin:0 auto; padding:4px 0; width:max-content; max-width:100% }
+.formula .katex { font-size:1.12em }
+aside { padding-bottom:calc(64px + env(safe-area-inset-bottom)); scroll-padding-bottom:64px }
 .tracker b,.course h2 span { color:var(--green); font-family:var(--font-mono) }
 progress { display:block; width:100%; height:6px; margin:9px 0; border-radius:6px; overflow:hidden; accent-color:var(--green) }
 progress::-webkit-progress-bar { background:#354653 }
@@ -210,12 +216,12 @@ aside .briefing,aside .award { padding:24px }
   .comparison { font-size:11px }
   .formula { font-size:11px }
 }
-@media(min-width:1024px) and (max-height:850px) {
+@media(min-width:1024px) and (max-height:920px) {
   :root { --gap:11px; --bar:64px }
   main { padding-block:13px }
   aside { gap:9px }
   aside .glass { padding-block:8px }
-  .slider { margin-top:3px; grid-template-columns:100px minmax(0,1fr) auto; gap:8px; font-size:12px }
+  .slider { margin-top:3px; grid-template-columns:min(35%,145px) minmax(0,1fr) auto; gap:8px; font-size:12px }
   .slider span { grid-column:auto }
   .instrument { padding:10px }
   .legend { margin-block:3px }
@@ -226,17 +232,17 @@ aside .briefing,aside .award { padding:24px }
   .telemetry small { font-size:11px }
 }
 @media(max-width:1023px) {
-  :root { --bar: 98px; --gap: 10px }
+  :root { --bar: 88px; --gap: 6px }
   .shell { height: 100dvh; display: flex; flex-direction: column; padding-top: env(safe-area-inset-top) }
-  .bar { width: 94%; grid-template-columns: 1fr auto; grid-template-rows: 54px 44px }
+  .bar { width: 94%; grid-template-columns: 1fr auto; grid-template-rows: 46px 42px }
   nav { grid-row: 2; grid-column: 1/-1; justify-content: space-between; gap: 0 }
   nav button { padding: 6px; font-size: clamp(12px,3.5vw,15px) }
   nav [aria-pressed=true]::after { top: calc(50% + 20px) }
   .brand svg { width: 26px; margin-right: 5px }
   .segments button { font-size: 12px; padding: 5px 9px }
-  main { display: flex; flex-direction: column; padding: 10px 0 0; width: 100%; min-height: 0; flex: 1 }
+  main { display: flex; flex-direction: column; padding: 5px 0 0; width: 100%; min-height: 0; flex: 1 }
 
-  .screen { margin:0 3%; height:43dvh; flex-shrink:0; grid-template-rows:minmax(0,1fr) auto; gap:8px }
+  .screen { margin:0 2%; height:43dvh; flex-shrink:0; grid-template-rows:minmax(0,1fr) auto; gap:8px }
   .monitor:not(.selected),.charts>div:not(.selected) { display:none }
   .charts { display:contents }
   .view-switch { display:flex; justify-self:center }
@@ -257,7 +263,7 @@ aside .briefing,aside .award { padding:24px }
   .legend { gap:9px }
   .legend button { padding:8px 0 }
   .instrument footer { font-size:11px }
-  aside { display: flex; flex-direction: column; overflow-y: auto; padding: 9px 3% calc(20px + env(safe-area-inset-bottom));
+  aside { display: flex; flex-direction: column; overflow-y: auto; padding: 9px 3% calc(64px + env(safe-area-inset-bottom));
     border-radius: 20px 20px 0 0; background: #101c29; border-top: 1px solid #42a3b3; box-shadow: 0 -3px 18px #00eaff12 }
   aside .glass { flex-shrink: 0 }
 
@@ -266,8 +272,8 @@ aside .briefing,aside .award { padding:24px }
   dl { order:-3; margin:0; text-align:center }
   dl div { padding:6px 0 }
   dd { font-size:clamp(16px,5.3vw,23px) }
-  .tuning { order:-1 }
-  aside .tracker { order:-2; padding:7px 10px; background:#142534 }
+  .tuning { order:-2 }
+  aside .tracker { order:-1; padding:7px 10px; background:#142534 }
   .tracker h2 { font-size:13px }
   .tracker progress { margin:5px 0 }
   .tracker .action { padding:5px 8px; font-size:12px }
@@ -275,10 +281,10 @@ aside .briefing,aside .award { padding:24px }
   .tuning h2 em { display:none }
   aside .tuning { background:none; border:none; padding:0; box-shadow:none }
   .presets { margin:7px 0; gap:4px }
-  .presets button { padding:9px 1px; font-size:12px }
+  .presets button { padding:6px 1px; font-size:12px }
   .slider { grid-template-columns:36px minmax(0,1fr) 36px; gap:2px 12px; background:linear-gradient(120deg,#21323f,#182735);
-    border:1px solid #3b5366; border-radius:10px; padding:9px 12px; margin-top:9px }
-  .slider span { font-size:15px; font-weight:600; color:#f3f8ff; grid-area:1/1/2/4 }
+    border:1px solid #3b5366; border-radius:10px; padding:4px 10px; margin-top:6px }
+  .slider span { font-size:14px; font-weight:600; color:#f3f8ff; grid-area:1/1/2/4 }
   .slider button { display:grid; place-items:center; height:35px; border-radius:6px; background:#233647; border:1px solid #405b70 }
   .slider button:disabled { opacity:.45 }
   output { grid-area:1/2/2/4; justify-self:end; padding:0; border:none; background:none; color:#55edff; font-size:17px; font-weight:600 }
@@ -343,60 +349,96 @@ aside .briefing,aside .award { padding:24px }
 .version { font: 12px var(--font-mono); margin-left:7px; color:#93bcca }
 .pcb h2 b { font: 12px var(--font-mono) }
 .readout { justify-content:center; color:#d4f9ff; text-align:center }
-.drawing .idle { color:#526477; stroke:#526477; stroke-dasharray:6 5 }
-.drawing .idle path:not(.particles), .drawing .idle { filter:none }
+.drawing .idle { color:#62778f; stroke:currentColor; stroke-dasharray:7 6; opacity:.57 }
 .drawing .conduct { color:#ffc751; filter:drop-shadow(0 0 6px #ffbb44) }
-.drawing .gate,.drawing .copper:has([data-flow^=q]),.drawing .copper:has([data-flow=sw]) { stroke:#35ffa7; filter:drop-shadow(0 0 6px #21ffa3) }
+.drawing .gate,.drawing .copper:is([data-flow^=q],[data-flow=sw]) { color:#35ffa7; stroke:currentColor }
 .drawing .on,.drawing .off { font:bold 21px var(--font-mono); fill:#a2b4c6; paint-order:stroke; stroke:#0d1724; stroke-width:5px }
 .drawing .on { fill:var(--green); filter:drop-shadow(0 0 4px #00db8077) }
-.tp rect:first-child { fill:#101f30; stroke:#698496 }
-.tp.lit rect:first-child { fill:#103647; stroke:var(--cyan); filter:drop-shadow(0 0 7px #00edff99) }
+.tp .badge { fill:#101f30; stroke:#698496 }
+.tp.lit .badge { fill:#103647; stroke:var(--cyan); filter:drop-shadow(0 0 7px #00edff99) }
 .drawing .tp text { font:600 22px var(--font-mono); stroke:none; fill:#bad7eb }
 .drawing .lit text { fill:#71f6ff }
+.tp { color:#83a1be }
+.tp.lit { color:var(--cyan) }
+.tp path { stroke-width:2; stroke-dasharray:5 3 }
+.tp circle { fill:currentColor; stroke:#0a1e31 }
+.drawing .charge { font-weight:700; paint-order:stroke; stroke:#072034; stroke-width:4px }
+.half-cycle { display:flex; flex:none; gap:2px; padding:2px; border:1px solid #384e67; border-radius:9px }
+.half-cycle button { color:#a6bccf; border-radius:6px; font:600 12px var(--font-sans); padding:7px }
+.half-cycle [aria-pressed=true] { color:#86fff5; background:#115161 }
+.half-cycle button+button[aria-pressed=true] { color:#ffdf94; background:#573b18 }
+.probe-ready { color:#73ffcb; background:#0e4241 }
+.probe-ready::before { content:''; display:inline-block; width:7px; height:7px; border-radius:50%; margin-right:5px; background:#45ffbc; box-shadow:0 0 8px #45ffbc }
+
 .microscope { display:flex; align-items:center; gap:10px; padding:5px 15px; border-top:1px solid var(--edge); font-size:13px; white-space:nowrap }
 .microscope .icon { flex:none; height:36px; width:36px; color:#85eeff }
 .microscope span { font:14px var(--font-mono); color:var(--cyan); min-width:4ch }
 .microscope input { flex:1 }
-.cause { background:#102533; border-left:2px solid #4bddff; color:#9aefff; padding:6px 9px; margin:6px 0 }
-.phase-track { position:absolute; inset:9px 8px 20px 46px; pointer-events:none }
+.cause { min-width:0; white-space:nowrap; overflow-x:auto; scrollbar-width:none; font-size:12px; font-weight:500; background:#102533; border-left:2px solid #4bddff; color:#9aefff; padding:5px }
+.tuning .icon { flex:none }
+.phase-track { position:absolute; top:0; pointer-events:none }
 .phase-track i { position:absolute; width:1.5px; height:100%; background:#fff; box-shadow:0 0 6px 1px #76ffff }
-.scope { padding:10px 12px }
-.scope .legend,.combos { display:flex; gap:4px; flex-wrap:wrap; justify-content:flex-start; margin:4px 0; font-size:11px }
-.scope button { min-height:36px; padding:2px 6px; border:1px solid #405668; border-radius:6px; background:#111d2c }
-.scope button[aria-pressed=true] { border-color:currentColor; background:#192e40 }
-.scope .legend button::before { display:none }
-.scope .legend [aria-pressed=false] { opacity:.72; text-decoration:none; background:#0c1522 }
-.combos { margin-bottom:0; color:#c9dfef }
-.scope .chart-area { min-height:110px }
-.scope footer { margin:3px auto; font-size:11px }
+.instrument.scope { padding:0; background:#071321; container-type:inline-size; overflow:hidden }
+.scope-row,.scope-dial { display:flex; align-items:center; white-space:nowrap; gap:3px }
+.scope-row { flex:none; padding:3px 5px; overflow-x:auto; scrollbar-width:none; background:#101f30; font-size:11px }
+.scope-row::-webkit-scrollbar { display:none }
+.scope-row>* { flex:none }
+.scope-row h2 { font-size:12px; margin-right:auto; padding-right:2px }
+.scope-row button,.scope-row select,.scope-dial {
+  border:1px solid #354c62; background:#14283c; color:#dbeafa; border-radius:5px;
+  min-height:26px; padding:0 5px; font-weight:600
+}
+.scope-row button:hover,.scope-row select:hover { border-color:#80dafa }
+.scope-dial { font:600 11px var(--font-mono); padding:0; gap:0; color:#f4f9ff; background:#081625 }
+.scope-dial button { font:16px var(--font-mono); background:none; border:none; min-height:24px; padding:0; width:20px }
+.scope-dial button:hover { background:#20394f }
+.scope-row .acquire { color:#ff8599; background:#421632; border-color:#9c4560 }
+.scope-row .acquire[aria-pressed=true] { color:#4bffbe; background:#0a3733; border-color:#1b7562 }
+.scope-channels { padding-top:0; background:linear-gradient(#101f30,#0b1929); color:#b7cadd }
+.scope-channels button[aria-pressed=false] { opacity:.66; background:#0a1421 }
+.scope-channels button[aria-pressed=true] { border-color:currentColor }
+.scope-channels button[data-focus=true] { background:color-mix(in srgb,currentColor 14%,#101f30); box-shadow:inset 0 -2px currentColor }
+.scope-scroll { flex:1; min-height:0; overflow-y:auto; scrollbar-width:thin }
+.scope .chart-area { height:100% }
+.scope .probe { line-height:1.55; box-shadow:0 5px 14px #0006 }
+@container (max-width:408px){
+  .scope-row { gap:2px; padding-inline:3px; font-size:10px }
+  .scope-tools h2 { font-size:11px }
+  .scope-tools>button { padding-inline:3px }
+  .scope-dial { font-size:10px }
+  .scope-dial button { width:18px }
+}
 .mini-progress { display:none }
 @media(min-width:1024px){
   main { min-height:800px }
-  .screen { grid-template-rows:minmax(0,1.18fr) minmax(0,1fr) }
-  .scope { overflow-y:auto }
-  .scope h2 em { font-size:12px }
+  .screen { grid-template-rows:minmax(0,45fr) minmax(0,55fr) }
 }
 @media(max-width:1023px){
   button,.icon,.slider button,summary { min-height:36px }
   .icon { min-width:36px }
-  .screen:has(.monitor) { height:clamp(370px,48dvh,470px) }
-  .screen:has(.charts>.selected) { height:425px }
+  .screen:has(.monitor) { height:clamp(338px,43dvh,425px) }
+  .screen:has(.charts>.selected) { height:405px }
   .drawing>svg { inset:30px 0 44px; height:calc(100% - 74px) }
-  .drawing text { font-size:25px }
-  .drawing .on,.drawing .off { font-size:23px }
-  .drawing .tp text { font-size:24px }
+  .drawing text { font-size:24px }
+  .drawing .on,.drawing .off { font-size:21px }
+  .drawing .tp text { font-size:23px }
   .readout { top:6px; font-size:12px }
   .pcb-foot { bottom:4px }
   .pcb-foot small { font-size:10px }
   .pcb h2 b { font-size:11px }
-  .microscope { gap:6px; padding:2px 9px; font-size:12px }
-  .scope { overflow-y:auto }
-  .scope small { display:block }
-  .scope .legend { gap:3px }
-  .drawing .tp .hit { transform:scaleY(1.25) }
+  .microscope { gap:5px; padding:2px 6px; font-size:12px }
+  .microscope span { font-size:12px }
+  .half-cycle button { font-size:11px; padding:3px; min-height:30px }
+  .microscope:has(.half-cycle) .icon { width:32px; min-width:32px }
+  .view-switch:has(.probe-ready) button { padding-inline:6px; font-size:12px }
+  aside .tracker.inactive { display:flex; gap:6px; align-items:center; justify-content:space-between; padding-block:3px }
+  .inactive progress,.inactive p,.inactive b { display:none }
+  .tracker.inactive h2 { font-size:12px; gap:4px }
+  .cause { font-size:11px }
+  .pcb .readout { font-size:11px; line-height:1.3 }
+  .drawing>svg { inset:34px 0 44px; height:calc(100% - 78px) }
+  .drawing .tp .hit { transform:scaleY(1.1) }
   .view-switch button { padding-inline:10px; font-size:13px }
-  aside { padding-bottom:calc(64px + env(safe-area-inset-bottom)) }
-  .cause { min-height:50px }
   .mini-progress { display:block; margin:0 3%; background:#143347; border-radius:8px; font-size:12px }
   .mini-progress button { width:100%; display:flex; align-items:center; padding:0 10px; gap:8px; height:36px; white-space:nowrap }
   .mini-progress b { color:var(--green); margin-left:auto }
@@ -438,9 +480,8 @@ aside .briefing,aside .award { padding:24px }
   .pcb-foot .switches { flex-direction:column; gap:4px; width:100% }
   .pcb-foot .switches button { width:100% }
   .pcb-foot small { display:none }
-  .drawing .tp .hit { transform:scaleY(1.32) }
+  .drawing .tp .hit { transform:scaleY(1.1) }
   .screen:has(.charts>.selected) { height:max(350px,calc(100dvh - 52px)) }
-  .scope { padding-block:5px }
 }
 
 .install-app {
@@ -491,3 +532,39 @@ aside .briefing,aside .award { padding:24px }
   .brand .install-app svg { display:none }
   .install-app { margin-left:6px; padding:0 5px }
 }
+
+@media(max-width:1023px){
+  .brand .install-app svg { display:block }
+  .install-app span,.brand .version { display:none }
+  .brand .install-app { padding:0 5px; min-width:32px }
+  .course-list .lesson small { display:block; margin:2px 0 0; font-size:11px }
+  .course-list .lesson span { display:none }
+  .course-list button { gap:6px }
+  .course-list button>small { margin-left:auto; white-space:nowrap }
+  .course-list button>svg { margin:0; flex:none }
+}
+@media(min-width:1024px){
+  .pcb>h2 { padding:5px 12px }
+  .pcb .microscope { padding-block:3px }
+  .pcb .readout { top:4px }
+  .pcb-foot { bottom:4px; left:10px; right:10px }
+  .pcb-foot .switches button { padding:5px 8px; font-size:12px }
+  .drawing>svg { inset:23px 0 34px; height:calc(100% - 57px) }
+  .drawing text { font-size:22px }
+  .drawing .on,.drawing .off { font-size:20px }
+  .course { padding:24px }
+  aside { margin-bottom:max(0px,64px - 2.35vh) }
+  .course-list { gap:10px }
+  .course-list button { gap:18px; padding:10px 16px }
+  .course-list button>small { margin-left:auto }
+  .course-list button>svg { margin-left:0 }
+  .course-list .lesson small { color:#c5dfee; font-size:13px }
+  .lesson em { display:inline-block; margin:6px 6px 0 0; padding:2px 7px; border-radius:5px; color:#8edcdf; background:#133244; font:500 12px var(--font-sans) }
+  .award>svg { height:54px; width:54px }
+  aside .award { padding:16px; gap:9px }
+}
+.roadmap { display:grid; gap:15px }
+.roadmap strong { font-size:13px }
+.roadmap b { float:right; font:13px var(--font-mono); color:var(--cyan) }
+.roadmap small { display:flex; flex-wrap:wrap; gap:4px 12px }
+.roadmap .good { text-shadow:none }

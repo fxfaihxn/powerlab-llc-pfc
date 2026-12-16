@@ -10,6 +10,13 @@ import { cascadeLab } from './pages/CascadeLab'
 
 const labs={llc:llcLab,pfc:pfcLab,cascade:cascadeLab}
 const labels={llc:'LLC 实验室',pfc:'PFC 实验室',cascade:'两级串联'}
+const lessons:Record<string,{goal:string,tags:string[]}> = {
+  harmonics:{goal:'PF > 0.99 · THD < 5%',tags:['电流整形','谐波失真']},
+  bridgeless:{goal:'图腾柱效率提升 ≥ 1.2 个百分点',tags:['桥式整流','导通损耗']},
+  zvs:{goal:'ZVS · 增益 0.95–1.05 · 效率 ≥ 96%',tags:['死区换流','谐振增益']},
+  drift:{goal:'退出上飘区 · Q < 0.15 · 增益 1 ± 3%',tags:['轻载调频','品质因数']},
+  'ride-through':{goal:'输入跌至 ≤ 110 V · 母线误差 < 2 V · 输出误差 < 1 V',tags:['母线储能','级联稳压']},
+}
 const progressKey='powerlab.completed.v1'
 
 function readCompleted():string[]{
@@ -20,8 +27,9 @@ function readCompleted():string[]{
 }
 
 export default function App(){
-  const [active,navigate]=useState<Module>('llc')
-  const [level,setLevel]=useState<Level>('advanced')
+  const [active,navigate]=useState<Module>('pfc')
+  const [level,setLevel]=useState<Level>('beginner')
+  const [half,setHalf]=useState<1|-1>(1)
   const [states,setStates]=useState<Record<Lab,LabState>>({llc:defaultCascade,pfc:defaultCascade,cascade:defaultCascade})
   const [running,setRunning]=useState<Partial<Record<Lab,Mission>>>({})
   const [causes,setCauses]=useState<Partial<Record<Lab,string>>>({})
@@ -46,7 +54,11 @@ export default function App(){
       <progress max={5} value={done.length}/>
       <div className="course-list">{missions.map((m,i)=>
         <button key={m.id} aria-pressed={selected.id===m.id} onClick={()=>select(m)}>
-          <b>0{i+1}</b><span>{m.title}<small>{labels[m.module]}</small></span>
+          <b>0{i+1}</b><span className="lesson">{m.title}
+            <small>{lessons[m.id].goal}</small>
+            <span>{[labels[m.module],...lessons[m.id].tags].map(tag=><em key={tag}>{tag}</em>)}</span>
+          </span>
+          <small className={done.includes(m.id)?'good':''}>{done.includes(m.id)?'已通关':running[m.module]===m?'进行中':'待挑战'}</small>
           {done.includes(m.id)?<CheckCircle2 aria-label="已完成"/>:<ChevronRight/>}
         </button>)}</div>
     </article>} console={<>
@@ -56,6 +68,18 @@ export default function App(){
         <details key={selected.id}><summary>查看提示</summary>{selected.evaluate(selected.preset).diagnosticHint}</details>
         <button className="action" onClick={()=>start(selected)}>{done.includes(selected.id)?'重新挑战':'开始挑战'} · {labels[selected.module]}</button>
         {running[selected.module]===selected&&<button className="action" onClick={()=>navigate(selected.module)}>继续实验</button>}
+      </article>
+      <article className="glass roadmap">
+        <h2><CheckCircle2/>学习路径 <em>已掌握 {done.flatMap(id=>lessons[id].tags).length} / {Object.values(lessons).flatMap(l=>l.tags).length} 个知识点</em></h2>
+        {(['pfc','llc','cascade'] as const).map((lab,i)=>{
+          const group=missions.filter(m=>m.module===lab)
+          const learned=group.filter(m=>done.includes(m.id))
+          return <div key={lab}>
+            <strong>0{i+1}　{labels[lab]}</strong><b>{learned.length} / {group.length}</b>
+            <progress value={learned.length} max={group.length}/>
+            <small>{group.map(m=><span key={m.id} className={done.includes(m.id)?'good':''}>{lessons[m.id].tags.join(' · ')}</span>)}</small>
+          </div>
+        })}
       </article>
       <article className={'glass award '+(complete?'earned':'')}>
         <Award/><h2>{complete?'已解锁 · 电源工程师徽章':'电源工程师徽章'}</h2>
@@ -83,7 +107,7 @@ export default function App(){
       catch{setStorageError(true)}
     }
   }
-  const {canvas,panel}=labs[lab]({state,cause:causes[lab],level,update,reset:()=>update(mission?.preset??defaultCascade)})
+  const {canvas,panel}=labs[lab]({state,half,setHalf,cause:causes[lab],level,update,reset:()=>update(mission?.preset??defaultCascade)})
   return <LayoutShell {...shell} canvas={canvas} mini={mission&&result&&<div className="mini-progress">
     <button aria-expanded={expanded} onClick={()=>expand(!expanded)}>
       <Target/>{mission.title}<b>{result.progress}%</b>{expanded?'收起':'查看提示'}
@@ -91,7 +115,7 @@ export default function App(){
     {expanded&&<p>{result.diagnosticHint}</p>}
   </div>} console={<>
     {panel}
-    <article className="glass tracker">
+    <article className={mission?"glass tracker":"glass tracker inactive"}>
       <h2><Target/>关卡 {missions.indexOf(suggested)+1} · {suggested.title}
         <b className="ml-auto">{result?.progress??(done.includes(suggested.id)?100:0)}%</b>
         {mission&&<button className="icon" aria-label="重置关卡" onClick={()=>start(mission)}><RotateCcw/></button>}

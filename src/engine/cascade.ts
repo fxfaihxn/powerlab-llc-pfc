@@ -86,7 +86,8 @@ export function simulateCascade(input: CascadeInput) {
   const tail = waveforms.slice(-200)
   const busError = Math.abs(tail.reduce((sum,x)=>sum+x.bus,0)/tail.length-pfc.vBusTarget)
   const outputError = Math.max(...tail.map(x=>Math.abs(x.vOut-input.targetVout)))
-  return {waveforms, busError, outputError, powerOut: output, powerIn: stage.powerIn, losses,
+  return {waveforms, sampleMs:dt*1000, durationMs:waveforms.length*dt*1000,
+    busError, outputError, powerOut: output, powerIn: stage.powerIn, losses,
     efficiency: 100 * output / stage.powerIn, pfcEfficiency: stage.efficiency,
     llcEfficiency: 100 * output / (output + llcLoss)}
 }

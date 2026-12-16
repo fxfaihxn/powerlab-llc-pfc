@@ -95,8 +95,9 @@ function activeCycle(p: PfcInput) {
   return {cycle, conductionLoss, switchingLoss}
 }
 
-export function simulatePfc(p: PfcInput) {
+export function simulatePfc(p: PfcInput, switchingHalf:1|-1=1) {
   validatePfc(p)
+  if(switchingHalf!==1 && switchingHalf!==-1) throw new RangeError('switchingHalf')
   const passive = p.mode === 'rectifier'
   const crm = p.mode === 'boost-crm'
   const totem = p.mode === 'totem-pole'
@@ -129,16 +130,18 @@ export function simulatePfc(p: PfcInput) {
     iPeak = Math.max(iPeak, high)
     const sw = avg * duty
     const output = avg - sw
-    return { timeMs: index * 1000 / (count * p.freqLine), vIn, iIn, vBusRipple,
+    const acHalfCycle:1|-1 = index%count < count/2 ? 1 : -1
+    return { timeMs: index * 1000 / (count * p.freqLine), acHalfCycle, vIn, iIn, vBusRipple,
       iInductorEnvelopeHigh: high, iInductorEnvelopeLow: low, duty, fraction, fswKhz: hz / 1000,
       branches: {line: iIn, bridge: totem ? 0 : avg, inductor: passive ? 0 : avg,
         switch: sw, rectifier: output, slowLeg: totem ? iIn : 0,
         capacitor: output - p.powerOut / vBusRipple, load: p.powerOut / vBusRipple} }
   })
-  const ref = waveforms[count / 8] // local switching cycle at 45° line angle
+  // Local switching cycle at 45° or 225°. Passive captures always span the whole line.
+  const ref = waveforms[!passive && switchingHalf<0 ? 5*count/8 : count/8]
   const cycleState = {ref, waveforms, minBus, maxBus, iPeak}
   const switching = samples(passive ? count : 200, t => ({
-    ...getPfcPhaseState(p, cycleState, t),
+    ...getPfcPhaseState(p, cycleState, t, passive ? (t>=0.5&&t<1?-1:1) : switchingHalf),
     timeUs: passive ? 1e6*t/p.freqLine : 1000*t/ref.fswKhz,
   }))
   const fundamental2 = 2 * (sin ** 2 + cos ** 2)
@@ -157,7 +160,9 @@ type LinePoint = {
 // Signed branch currents in A. Positive capacitor current enters the positive plate.
 export function getPfcPhaseState(p:PfcInput, result:{
   waveforms:LinePoint[], ref:LinePoint, minBus:number, maxBus:number, iPeak:number
-}, phase01:number) {
+}, phase01:number, acHalfCycle:1|-1 = p.mode==='rectifier' && phase01>=0.5 && phase01<1 ? -1 : 1) {
+  if(acHalfCycle!==1 && acHalfCycle!==-1) throw new RangeError('acHalfCycle')
+  const positive = acHalfCycle===1
   const t = range('phase', phase01, 0, 1) % 1
   const passive = p.mode === 'rectifier'
   const totem = p.mode === 'totem-pole'
@@ -169,10 +174,11 @@ export function getPfcPhaseState(p:PfcInput, result:{
   const iInductor = passive ? Math.abs(a.iIn) : low + (high-low)*ramp
   const iSwitch = on ? iInductor : 0
   const iRectifier = on ? 0 : iInductor
-  // 80 ns non-overlap. During blanking the upper body diode carries positive IL.
+  // During blanking the synchronous device's body diode carries IL.
   const blank = totem ? Math.min(80e-6*a.fswKhz,(1-end)/2) : 0
-  const qhOn = totem && t >= end+blank && t < Math.min(fraction,1-blank)
-  const qlOn = totem && on
+  const syncOn = totem && t >= end+blank && t < Math.min(fraction,1-blank)
+  const qhOn = positive ? syncOn : totem && on
+  const qlOn = positive ? totem && on : syncOn
   const deadTime = totem && !qhOn && !qlOn && (t < end+blank || t >= 1-blank)
   const loadBranch = p.powerOut/a.vBusRipple
   // Integrate the falling current ramp, including the load during the on interval.
@@ -195,17 +201,26 @@ export function getPfcPhaseState(p:PfcInput, result:{
   const vdsQ1 = passive || on ? 0 : t >= fraction ? Math.min(vBulk,Math.abs(a.vIn)) : vBulk
   const level = passive ? (vBulk-result.minBus)/(result.maxBus-result.minBus || 1)
     : (charge+loadBranch*end)/Math.max(rise,loadBranch*end,1e-12)
+  const conducting = !totem && iInductor>0
+  const forward = conducting && positive, backward = conducting && !positive
+  const bridgeDiodes:[boolean,boolean,boolean,boolean] = [forward,backward,backward,forward]
+  const vdsQl = totem && !positive ? vBulk-vdsQ1 : vdsQ1
+  const line = acHalfCycle*iInductor
+  const half = positive?'交流正半周(+)':'交流负半周(-)'
+  const path = totem ? (positive?'慢管 SL2':'慢管 SL1')+' 导通'
+    : conducting ? (positive?'D1 + D4':'D2 + D3')+' 整流' : '整流桥截止'
   const name = passive ? (iRectifier ? '峰值脉冲 · 整流桥导通' : '整流桥截止')
-    : on ? (totem?'下管 Ql':'Q1')+' ON · 电感储能'
+    : on ? (totem?(positive?'高频管 QL':'高频管 QH'):'Q1')+' ON · 电感储能'
     : !iRectifier ? '断续区 · 电感电流归零'
-    : (totem ? qhOn?'上管 Qh 导通':'死区 · 体二极管续流' : 'Q1 OFF · D1 导通')+' · 电感释能'
+    : (totem ? syncOn?(positive?'QH':'QL')+' 同步续流':'死区 · 体二极管续流' : 'Q1 OFF · D1 导通')+' · 电感释能'
   return {
-    name, description:name+(capBranch>0?' · 母线充电':' · 母线放电供负载'),
+    acHalfCycle, bridgeDiodes, sl1On:totem&&!positive, sl2On:totem&&positive,
+    name, description:[half,path,name,capBranch>0?'母线充电':'母线放电供负载'].join(' · '),
     q1On:on, d1On:!totem && iRectifier>0, qhOn, qlOn, deadTime,
-    vgsQ1:on?12:0, vdsQ1, vgsQh:qhOn?12:0, vdsQh:passive?0:vBulk-vdsQ1,
-    vgsQl:qlOn?12:0, vdsQl:vdsQ1, vBulk, vIn:a.vIn, iIn:passive?a.iIn:iInductor,
-    iInductor, iSwitch, iRectifier, bridgeBranch:totem?0:passive?a.iIn:iInductor,
-    inductorBranch:passive?0:iInductor, switchBranch:iSwitch, diodeBranch:qhOn?0:iRectifier,
+    vgsQ1:on?12:0, vdsQ1, vgsQh:qhOn?12:0, vdsQh:passive?0:vBulk-vdsQl,
+    vgsQl:qlOn?12:0, vdsQl, vBulk, vIn:acHalfCycle*Math.abs(a.vIn), iIn:line,
+    iInductor, iSwitch, iRectifier, bridgeBranch:totem?0:line,
+    inductorBranch:passive?0:totem?line:iInductor, switchBranch:iSwitch, diodeBranch:syncOn?0:iRectifier,
     capChargeSign, capBranch, loadBranch, inductorEnergy01:passive?0:(iInductor/high)**2,
     bulkLevel01:0.12+0.76*Math.min(1,Math.max(0,level)),
   }

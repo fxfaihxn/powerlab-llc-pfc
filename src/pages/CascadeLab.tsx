@@ -19,12 +19,12 @@ export function cascadeLab({state,level,update,reset,cause}:LabProps){
       pcb={<PcbSchematic state={state} op={op} lab="cascade" level={level} title="两级串联 · AC / DC"
         action={<Toggle labels={['Boost CCM','图腾柱']} selected={+(pfc.mode==='totem-pole')}
           change={i=>update({pfc:{...pfc,mode:i?'totem-pole':'boost-ccm'}})}/>}/>}
-      scope={<Oscilloscope linked title="母线稳压" info="V · 200 ms" duration={200} unit="ms" events={events} channels={[
+      scope={<Oscilloscope linked title="母线稳压" info="V · 200 ms" duration={op.durationMs} sampleStep={op.sampleMs} unit="ms" events={events} channels={[
         {label:'Vbulk',unit:'V',center:true,data:w.map(x=>x.bus)},
         {label:'Vac',unit:'V',center:true,data:w.map(x=>x.vacRms)},
         {label:'Vout',unit:'V',center:true,data:w.map(x=>x.vOut),enabled:false},
       ]}/>}
-      chart={<Oscilloscope syncPhase title="调频补偿" info={last.fswKhz.toFixed(1)+' kHz'} duration={200} unit="ms" events={events}
+      chart={<Oscilloscope syncPhase title="调频补偿" info={last.fswKhz.toFixed(1)+' kHz'} duration={op.durationMs} sampleStep={op.sampleMs} unit="ms" events={events}
         channels={[
           {label:'fs',unit:'kHz',center:true,data:w.map(x=>x.fswKhz)},
           {label:'Pout',unit:'W',center:true,data:w.map(x=>x.powerOut)},

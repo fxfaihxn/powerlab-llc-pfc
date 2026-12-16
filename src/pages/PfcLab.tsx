@@ -12,8 +12,13 @@ function SyncPfcChannels({mode}:{mode:PfcMode}){
   const previous=useRef(mode)
   useLayoutEffect(()=>{
     if(previous.current===mode)return
+    const wasPassive=previous.current==='rectifier'
     previous.current=mode
     const totem=mode==='totem-pole'
+    if(wasPassive){
+      choose(totem?['Vgs(Ql)','Vds(Ql)','IL']:['Vgs(Q1)','Vds(Q1)','IL'])
+      return
+    }
     const mapped=active.map(label=>label.replace(/Q[1hl]/,totem?'Ql':'Q1'))
     const available=mode==='rectifier'?mapped.filter(label=>['Vbulk','Vin','Iin'].includes(label)):mapped
     choose(available.length?[...new Set(available)]:['Vbulk','Iin'])
@@ -21,9 +26,9 @@ function SyncPfcChannels({mode}:{mode:PfcMode}){
   return null
 }
 
-export function pfcLab({state,level,update,reset,cause}:LabProps){
+export function pfcLab({state,level,update,reset,cause,half,setHalf}:LabProps){
   const {pfc}=state
-  const op=simulatePfc(pfc)
+  const op=simulatePfc(pfc,half)
   const index=modes.indexOf(pfc.mode)
   const adjust=(patch:Partial<PfcInput>)=>update({pfc:{...pfc,...patch}})
   const preset=(mode:PfcMode,powerOut=1000)=>update({pfc:{...defaultPfc,mode,powerOut}})
@@ -31,15 +36,15 @@ export function pfcLab({state,level,update,reset,cause}:LabProps){
   const reference=baseline?op:simulatePfc({...pfc,mode:'boost-ccm'})
   const delta=reference.powerIn-op.powerIn
   const w=op.waveforms,s=op.switching
-  const duration=1000/pfc.freqLine
+  const duration=w.at(-1)!.timeMs
   return {
     canvas:<Monitor scopeName={index?'开关周期':'整流脉冲'} label="工频波形"
       period={index?Math.max(1800,Math.min(9000,400000/op.ref.fswKhz)):6000}
       initial={index===3?['Vgs(Ql)','Vds(Ql)','IL']:index?['Vgs(Q1)','Vds(Q1)','IL']:['Vbulk','Iin']}
-      pcb={<PcbSchematic state={state} op={op} lab="pfc" level={level} title={titles[index]}
+      pcb={<PcbSchematic state={state} op={op} lab="pfc" half={half} setHalf={setHalf} level={level} title={titles[index]}
         action={<Toggle labels={['无 PFC','Boost CCM','Boost CrM','图腾柱']} selected={index} change={i=>adjust({mode:modes[i]})}/>}/>}
-      scope={<><SyncPfcChannels mode={pfc.mode}/><Oscilloscope linked title={index?'开关周期':'整流脉冲'} duration={index?s.at(-1)!.timeUs:duration}
-        unit={index?'μs':'ms'} info={index?op.ref.fswKhz.toFixed(1)+' kHz · 工频 45°':'无 PFC'}
+      scope={<><SyncPfcChannels mode={pfc.mode}/><Oscilloscope key={pfc.mode} linked title={index?'开关周期':'整流脉冲'} duration={index?s.at(-1)!.timeUs:duration}
+        unit={index?'μs':'ms'} info={index?op.ref.fswKhz.toFixed(1)+' kHz · 工频 '+(half===1?'45°':'225°'):'无 PFC'}
         channels={[
           ...(index===3?[
             {label:'Vgs(Ql)',unit:'V',data:s.map(x=>x.vgsQl)},
@@ -50,14 +55,14 @@ export function pfcLab({state,level,update,reset,cause}:LabProps){
             {label:'Vgs(Q1)',unit:'V',data:s.map(x=>x.vgsQ1)},
             {label:'Vds(Q1)',unit:'V',data:s.map(x=>x.vdsQ1)},
           ]:[]),
-          ...(index?[{label:'IL',unit:'A',data:s.map(x=>x.iInductor)},
+          ...(index?[{label:'IL',unit:'A',data:s.map(x=>x.inductorBranch)},
             {label:'IQ',unit:'A',data:s.map(x=>x.iSwitch)},
             {label:'ID',unit:'A',data:s.map(x=>x.iRectifier)}]:[]),
           {label:'Vbulk',unit:'V',center:true,data:s.map(x=>x.vBulk)},
           {label:'Vin',unit:'V',data:s.map(x=>x.vIn)},
           {label:'Iin',unit:'A',data:s.map(x=>x.iIn)},
         ]}/></>}
-      chart={<Oscilloscope key={index===0?'passive':'active'} syncPhase={!index} events={index?[[duration/8,'45°']]:[]} title="工频波形" duration={duration} unit="ms" info={pfc.freqLine+' Hz · PF '+op.pf.toFixed(3)}
+      chart={<Oscilloscope key={index===0?'passive':'active'} syncPhase={!index} events={index?[[duration*(half===1?1:5)/8,half===1?'45°':'225°']]:[]} title="工频波形" duration={duration} unit="ms" info={pfc.freqLine+' Hz · PF '+op.pf.toFixed(3)}
         channels={[
           {label:'Vin',unit:'V',data:w.map(x=>x.vIn)},
           {label:'Iin',unit:'A',data:w.map(x=>x.iIn)},

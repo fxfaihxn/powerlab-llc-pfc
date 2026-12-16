@@ -71,12 +71,25 @@ export function operatingPoint(input: LlcInput) {
   const drift = q < 0.15 && fn > 1.35
   const region: Region = im <= 0 ? 'zcs-capacitive' : drift ? 'light-load-drift' : 'zvs-inductive'
   // Charge both 150 pF switch capacitances within a 150 ns dead time.
-  const zvs = iPeak * Math.sin(phase) * 150e-9 >= 300e-12 * vInDc
+  const commutation = iPeak * Math.sin(phase)
+  const zvs = commutation * deadTimeUs * 1e-6 >= 300e-12 * vInDc
   const conductionLoss = (0.09 + 0.035 / drive) * iPeak ** 2 / 2 + 0.45 * vOut / input.rLoadOhm
-  const switchingLoss = (zvs ? 0.12 : 1) * 300e-12 * vInDc ** 2 * fswKhz * 1000 * 2 * drive
+  // Two turn-ons per leg per cycle. Illustrative silicon MOSFET model:
+  // Qrr = effective storage time × current, with additional stored charge
+  // for reversed commutation. These coefficients are not device measurements.
+  const eventsHz = 4 * drive * fswKhz * 1000
+  const reverse = Math.max(0, -commutation)
+  const qrr = zvs ? 0 : 100e-9 * iPeak + 240e-9 * reverse
+  const residualV = zvs ? 0 : Math.max(0, vInDc - Math.max(0, commutation) * deadTimeUs / 300e-6)
+  const turnOnLoss = 0.5 * residualV * Math.abs(commutation) * edgeUs * 1e-6 * eventsHz
+  const recoveryLoss = vInDc * qrr * eventsHz
+  const cossLoss = 0.5 * 300e-12 * residualV ** 2 * eventsHz
+  const turnOffLoss = 0.12 * 0.5 * 300e-12 * vInDc ** 2 * eventsHz
+  const switchingLoss = turnOffLoss + turnOnLoss + recoveryLoss + cossLoss
   const loss = conductionLoss + switchingLoss + 4 * (fswKhz / 100) ** 1.4
   return { ...params, fn, gain, phaseDeg: phase * 360 / tau, region, zvs, vOut, powerOut,
-    conductionLoss, switchingLoss, loss, efficiency: 100 * powerOut / (powerOut + loss),
+    conductionLoss, switchingLoss, turnOnLoss, recoveryLoss, cossLoss, turnOffLoss,
+    loss, efficiency: 100 * powerOut / (powerOut + loss),
     iPeak, amplitude }
 }
 
@@ -97,7 +110,7 @@ export function simulateLlc(input: LlcInput) {
   })
   const waveforms = samples(256, t => ({...getLlcPhaseState(input,op,t),timeUs:t*1000/input.fswKhz}))
   // Resolve the 50 ns turn-on edge even at the lowest switching frequency.
-  const switching = samples(1024,t => getLlcPhaseState(input,op,t))
+  const switching = samples(1024,t => ({...getLlcPhaseState(input,op,t),timeUs:t*1000/input.fswKhz}))
   const overlapZone = (['Q1','Q2'] as const).map((gate,i)=>{
     const startUs = i*500/input.fswKhz + (op.zvs?0:deadTimeUs)
     return {gate,startUs,endUs:startUs+(op.zvs?deadTimeUs:edgeUs),zvs:op.zvs}

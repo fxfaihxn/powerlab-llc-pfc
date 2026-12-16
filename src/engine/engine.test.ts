@@ -5,6 +5,16 @@ import {simulateCascade, defaultCascade} from './cascade'
 import {missions} from './missions'
 
 describe('PFC', () => {
+  it('keeps switching and line periods and amplitudes in physical units',()=>{
+    for(const vacRms of [85,265]) for(const freqLine of [50,60] as const){
+      const p={...defaultPfc,vacRms,freqLine,fswKhz:125}
+      const op=simulatePfc(p)
+      expect(op.waveforms.at(-1)!.timeMs).toBeCloseTo(1000/freqLine)
+      expect(op.switching.at(-1)!.timeUs).toBeCloseTo(8)
+      expect(Math.max(...op.waveforms.map(s=>s.vIn))).toBeCloseTo(Math.SQRT2*vacRms)
+      expect(simulatePfc({...p,powerOut:2000}).iPeak).toBeGreaterThan(op.iPeak)
+    }
+  })
   it('compares the same load at nominal line', () => {
     const bridge = simulatePfc({...defaultPfc, mode:'rectifier'})
     const ccm = simulatePfc(defaultPfc)
@@ -27,6 +37,10 @@ describe('PFC', () => {
 })
 
 it('LLC phase, bridge scaling and periodicity', () => {
+  for(const fswKhz of [40,250]){
+    const op=simulateLlc({...defaultLlc,fswKhz})
+    expect(op.switching.at(-1)!.timeUs).toBeCloseTo(1000/fswKhz)
+  }
   const {fr,k,q} = simulateLlc(defaultLlc)
   const op = simulateLlc({...defaultLlc, fswKhz:fr})
   const full = operatingPoint({...defaultLlc, fswKhz:fr, topology:'full-bridge'})
@@ -41,6 +55,8 @@ it('LLC phase, bridge scaling and periodicity', () => {
 
 it('closes the two loops and balances losses', () => {
   const op = simulateCascade(defaultCascade)
+  expect(op.durationMs).toBe(200)
+  expect(op.waveforms[160].timeMs).toBe(160*op.sampleMs)
   expect(op.efficiency).toBeCloseTo(op.pfcEfficiency * op.llcEfficiency / 100)
   expect(op.powerIn - op.powerOut).toBeCloseTo(Object.values(op.losses).reduce((a,b)=>a+b))
   expect(op.waveforms[160].vacRms).toBe(110)

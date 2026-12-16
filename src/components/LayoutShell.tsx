@@ -27,7 +27,7 @@ export function LayoutShell({active, onNavigate, level, onLevel, canvas, mini, c
           <svg width="38" height="38" viewBox="0 0 38 38" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden>
             <path d="M1 3h10v4a4 4 0 0 1 0 8 4 4 0 0 1 0 8 4 4 0 0 1 0 8v4H1M37 3H27v4a4 4 0 0 0 0 8 4 4 0 0 0 0 8 4 4 0 0 0 0 8v4h10M18 6v26m3-26v26"/>
           </svg>
-          POWER<span>LAB</span><small className="version">v2.0</small>
+          POWER<span>LAB</span><small className="version">v3.0</small>
           <InstallPwaButton/>
         </div>
         <nav aria-label="实验模块">

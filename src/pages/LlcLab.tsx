@@ -14,7 +14,7 @@ export function llcLab({state,level,update,reset,cause}:LabProps) {
   const tune=(fswKhz:number)=>adjust({fswKhz})
   const preset=(fswKhz:number,rLoadOhm=3)=>update({llc:{...defaultLlc,topology:llc.topology,fswKhz,rLoadOhm}})
   const w=op.switching
-  const period=1000/llc.fswKhz
+  const period=w.at(-1)!.timeUs
   const commutation=-w[0].iResonant
   const required=2*150e-12*llc.vInDc/(deadTimeUs*1e-6)
   const compare=(p:typeof halfOp)=>(p.iPeak/Math.SQRT2).toFixed(2)+' A / '+p.loss.toFixed(1)+' W'

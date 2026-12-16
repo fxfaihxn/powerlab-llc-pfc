@@ -1,4 +1,5 @@
 import { type CSSProperties, type ReactNode } from 'react'
+import { useEffect, useState } from 'react'
 import { Gauge, Minus, Plus, RotateCcw, SlidersHorizontal } from 'lucide-react'
 import type { LabState } from '../engine/missions'
 import type { Level } from './LayoutShell'
@@ -6,6 +7,8 @@ import { Formula } from './Formula'
 
 export interface LabProps {
   cause?:string
+  half:1|-1
+  setHalf:(half:1|-1)=>void
   state:LabState
   update:(patch:Partial<LabState>)=>void
   level:Level
@@ -35,11 +38,17 @@ export function Slider({label,value,min,max,change,unit,step=1}:{
 }
 
 export function Tuning({children,presets,reset,cause}:{cause?:string,children:ReactNode,presets:Record<string,()=>void>,reset:()=>void}){
-  return <article className="glass tuning">
-    <h2><SlidersHorizontal/>参数调节 <em>Converter Tuning</em>
+  const [lastInput,mark]=useState(0)
+  useEffect(()=>{
+    if(!lastInput)return
+    const timer=setTimeout(()=>mark(0),4000)
+    return ()=>clearTimeout(timer)
+  },[lastInput])
+  return <article className="glass tuning" onInputCapture={()=>mark(Date.now())}
+    onClickCapture={e=>{if((e.target as Element).closest('button'))mark(0)}}>
+    <h2>{cause&&lastInput>0?<span className="cause" role="status">{cause}</span>:<><SlidersHorizontal/>参数调节 <em>Converter Tuning</em></>}
       <button aria-label="重置参数" className="icon ml-auto" onClick={reset}><RotateCcw/></button>
     </h2>
-    <p className="cause" role="status">{cause??'拖动滑块观察变化，点亮 TP 探头查看对应波形。'}</p>
     <div className="presets">{Object.entries(presets).map(([label,apply])=>
       <button onClick={apply} key={label}>{label}</button>)}</div>
     {children}

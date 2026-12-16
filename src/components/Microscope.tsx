@@ -30,7 +30,7 @@ function useClock(period:number) {
       }
     }
     const observer=new IntersectionObserver(([entry])=>{visible=entry.isIntersecting && entry.intersectionRatio>0;sync()},{threshold:[0,0.01]})
-    observer.observe(monitor.current!)
+    observer.observe(monitor.current!.closest('.screen')??monitor.current!)
     document.addEventListener('visibilitychange',sync)
     return ()=>{
       observer.disconnect()
@@ -50,12 +50,13 @@ export function Monitor({pcb,scope,chart,label='增益曲线',scopeName='示波�
   pcb:ReactNode,scope:ReactNode,chart:ReactNode,label?:string,scopeName?:string,initial:string[],period?:number
 }){
   const [tab,setTab]=useState(0)
+  const [pending,notify]=useState('')
   const [active,choose]=useState(initial)
   const clock=useClock(period)
   const {seek}=clock
   const probes=useMemo(()=>({active,choose,seek,probe(label:string){
     choose([label,...active.filter(x=>x!==label)])
-    if(matchMedia('(max-width:1023px)').matches)setTab(1)
+    if(matchMedia('(max-width:1023px)').matches)notify(label)
   }}),[active,seek])
   return <Probes.Provider value={probes}><Clock.Provider value={clock}>
     <div ref={clock.monitor} className={'monitor '+(tab===0?'selected':'')}>{pcb}</div>
@@ -64,7 +65,8 @@ export function Monitor({pcb,scope,chart,label='增益曲线',scopeName='示波�
       <div className={tab===2?'selected':''}>{chart}</div>
     </div>
     <div className="view-switch segments">
-      {['电路动画',scopeName,label].map((name,i)=><button key={name} aria-pressed={tab===i} onClick={()=>setTab(i)}>{name}</button>)}
+      {['电路动画',scopeName,label].map((name,i)=><button key={name} aria-pressed={tab===i} className={i===1&&pending?'probe-ready':''}
+        onClick={()=>{setTab(i);notify('')}}>{i===1&&pending?'查看 '+pending+' 波形':name}</button>)}
     </div>
   </Clock.Provider></Probes.Provider>
 }

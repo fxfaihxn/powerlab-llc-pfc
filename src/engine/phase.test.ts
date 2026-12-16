@@ -3,6 +3,48 @@ import {defaultPfc,getPfcPhaseState,simulatePfc} from './pfc'
 import {defaultLlc,getLlcPhaseState,simulateLlc,deadTimeUs} from './llc'
 
 describe('PFC switching cycle',()=>{
+  it.each(['rectifier','boost-ccm','boost-crm'] as const)('%s alternates conducting diagonals',mode=>{
+    const p={...defaultPfc,mode}
+    const op=simulatePfc(p)
+    const phase=mode==='rectifier'?0.24:0.2
+    const pos=getPfcPhaseState(p,op,phase)
+    const neg=getPfcPhaseState(p,op,phase,-1)
+    expect(pos.bridgeDiodes).toEqual([true,false,false,true])
+    expect(neg.bridgeDiodes).toEqual([false,true,true,false])
+    expect(neg.iInductor).toBe(pos.iInductor)
+    expect(neg.inductorBranch).toBe(pos.inductorBranch)
+    expect(neg.iIn).toBe(-pos.iIn)
+    expect(neg.vIn).toBe(-pos.vIn)
+    expect(neg.acHalfCycle).toBe(-1)
+    if(mode==='rectifier'){
+      expect(getPfcPhaseState(p,op,0,-1).bridgeDiodes.some(Boolean)).toBe(false)
+      expect(op.switching.some(s=>s.iIn<0&&s.bridgeDiodes[1]&&s.bridgeDiodes[2])).toBe(true)
+    }
+  })
+  it('exchanges fast and slow switches on the negative half cycle',()=>{
+    const p={...defaultPfc,mode:'totem-pole' as const}
+    const op=simulatePfc(p)
+    for(const half of [1,-1] as const){
+      for(const charge of [true,false]){
+        const s=getPfcPhaseState(p,op,(op.ref.duty+(charge?0:1))/2,half)
+        expect([s.sl1On,s.sl2On]).toEqual([half<0,half>0])
+        expect([s.vgsQh,s.vgsQl]).toEqual(charge===(half>0)?[0,12]:[12,0])
+        expect(s.bridgeDiodes.some(Boolean)).toBe(false)
+        expect(s.inductorBranch).toBe(half*s.iInductor)
+        expect(s.qhOn?s.vdsQh:s.vdsQl).toBe(0)
+        expect(s.vdsQh+s.vdsQl).toBeCloseTo(s.vBulk)
+        expect(s.diodeBranch).toBe(0)
+      }
+      const blank=getPfcPhaseState(p,op,op.ref.duty+40e-6*p.fswKhz,half)
+      expect(blank.deadTime&&blank.diodeBranch>0).toBe(true)
+      expect(half>0?blank.vdsQh:blank.vdsQl).toBe(0)
+    }
+    expect(()=>getPfcPhaseState(p,op,0,0 as 1)).toThrow(RangeError)
+    const negative=simulatePfc(p,-1)
+    expect(negative.switching.every(s=>s.sl1On&&!s.sl2On&&s.iIn<=0&&s.vIn<0)).toBe(true)
+    expect(negative.switching[0].qhOn).toBe(true)
+    expect(negative.switching.at(-1)!.timeUs).toBeCloseTo(op.switching.at(-1)!.timeUs)
+  })
   it('tracks the local line voltage, inductor ramp and signed capacitor current',()=>{
     for(const vacRms of [85,220,265]){
       const p={...defaultPfc,vacRms}
@@ -39,6 +81,15 @@ describe('PFC switching cycle',()=>{
 })
 
 describe('LLC commutation',()=>{
+  it('accounts for hard turn-on losses below the capacitive boundary',()=>{
+    const soft=simulateLlc({...defaultLlc,fswKhz:112})
+    const hard=simulateLlc({...defaultLlc,fswKhz:50})
+    expect(hard.efficiency).toBeLessThan(soft.efficiency-4)
+    expect(hard.efficiency).toBeLessThan(simulateLlc({...defaultLlc,fswKhz:70}).efficiency)
+    expect(soft.turnOnLoss+soft.recoveryLoss+soft.cossLoss).toBe(0)
+    for(const loss of [hard.turnOnLoss,hard.recoveryLoss,hard.cossLoss]) expect(loss).toBeGreaterThan(0)
+    expect(hard.switchingLoss).toBeCloseTo(hard.turnOnLoss+hard.recoveryLoss+hard.cossLoss+hard.turnOffLoss)
+  })
   it.each([50,112])('keeps gates interlocked and identifies actual overlap at %i kHz',fswKhz=>{
     const p={...defaultLlc,fswKhz}
     const op=simulateLlc(p)

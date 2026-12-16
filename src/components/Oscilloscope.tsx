@@ -1,8 +1,7 @@
-import { useState, type PointerEvent } from 'react'
-import { usePhase,useProbes } from './Microscope'
+import { useLayoutEffect, useMemo, useRef, useState, type PointerEvent } from 'react'
+import { usePhase, useProbes } from './Microscope'
 import type { simulateLlc } from '../engine/llc'
-import { Activity } from 'lucide-react'
-import { grid, palette, trace, usePlot } from './usePlot'
+import { ceiling, nearest, palette, stepRange, trace, usePlot, useScopeGestures } from './usePlot'
 
 export interface Channel {
   label:string
@@ -21,119 +20,357 @@ interface ScopeProps {
   zones?:ReturnType<typeof simulateLlc>['overlapZone']
   syncPhase?:boolean
   events?:[number,string][]
+  sampleStep?:number // finite transient record, no periodic extension
 }
 
-function measure({data,center}:Channel) {
-  const n = data.length-1
-  let sum=0, square=0, min=Infinity, max=-Infinity
-  for (let i=0;i<=n;i++){
-    const v=data[i]
+const left=41, right=7, bottom=19
+const clamp=(v:number,min:number,max:number)=>Math.min(max,Math.max(min,v))
+const fmt=(n:number)=>String(+n.toPrecision(4))
+const timeText=(t:number,u:string)=>u==='μs'&&t<1?fmt(t*1000)+'ns':u==='ms'&&t<1?fmt(t*1000)+'μs':fmt(t)+u
+
+function measure(channel:Channel,i:number){
+  const {data}=channel
+  let min=Infinity,max=-Infinity,sum=0
+  for(const v of data){
     min=Math.min(min,v)
     max=Math.max(max,v)
-    if(i<n){sum+=v; square+=v*v}
+    sum+=v*v
   }
-  const offset=center?sum/n:min===0&&max>0?max/2:0
-  return {min,max,peak:Math.max(Math.abs(min),Math.abs(max)), rms:Math.sqrt(square/n), offset,
-    span:Math.max(max-offset,offset-min,0.001)*1.16}
+  return {...channel,id:'CH'+(i+1),color:palette[i],min,max,
+    peak:Math.max(Math.abs(min),Math.abs(max)),rms:Math.sqrt(sum/data.length)}
+}
+type Signal=ReturnType<typeof measure>
+type Scale={div:number,base:number,bipolar:boolean}
+
+function setup(signals:Signal[],duration:number,unit:string,auto=false){
+  const scales:Record<string,Scale>={}
+  for(const {label,peak,min,max,center} of signals){
+    const bipolar=min<0 || label==='Vin' || label==='Iin' || (label==='IL'&&signals.some(s=>s.label==='Vgs(Qh)'))
+    let base=0
+    let div=ceiling(Math.max(0.001,peak/(bipolar?3.8:5)))
+    if(center && max>min && label!=='Vac' && (auto || label!=='Vbulk' || min>360)){
+      // Latch the DC reference with the scale, even if the next capture changes.
+      div=ceiling(Math.max((max-min)/6,auto?0.001:label==='Vbulk'?10:peak/50))
+      base=Math.round((max+min)/(2*div))*div
+    }
+    if(!auto && label==='Vin')div=100
+    if(!auto && label==='Vac')div=100
+    if(!auto && label==='Iin' && bipolar && peak<15)div=5
+    scales[label]={div,base,bipolar:bipolar||base!==0}
+  }
+  return {scales,time:nearest(duration/(unit==='μs'?5:10)),offset:0}
+}
+type Settings=ReturnType<typeof setup>
+const headerHeight=(stacked:boolean,n:number)=>stacked?17:16*(n>4?Math.ceil(n/2):n)
+
+function read(signal:Signal,t:number,duration:number,sampleStep?:number){
+  const data=signal.data
+  if(sampleStep && (t<0 || t>=duration))return
+  const index=sampleStep?t/sampleStep:(t/duration-Math.floor(t/duration))*(data.length-1)
+  const a=Math.floor(index)
+  return data[a]+((data[a+1]??data[a])-data[a])*(index-a)
 }
 
-export function Oscilloscope({title,channels,duration,unit,info,linked,zones,syncPhase=linked,events}:ScopeProps) {
-  const probes=useProbes()
-  const {seek}=probes
-  const [local,setLocal]=useState(channels.filter(s=>s.enabled!==false).map(s=>s.label))
-  const active=linked?probes.active:local
-  const choose=linked?probes.choose:setLocal
-  const visible=channels.map(s=>active.includes(s.label))
-  const [cursor,setCursor]=useState<number>()
-  const stats=channels.map(measure)
-  const first=Math.max(0,channels.findIndex(s=>s.label===active[0]))
-  const bands=zones?.filter(({gate})=>active.includes('Vgs('+gate+')')&&active.includes('Vds('+gate+')'))
-  const showZones=!!bands?.length
-  const zvs=bands?.[0]?.zvs
-  const primary=stats[first]
-  const ref=usePlot((c,width,height)=>{
-    const w=width-54,h=height-29
-    if(w<1||h<1)return
-    c.translate(46,9)
-    grid(c,w,h,primary.offset+primary.span,primary.offset-primary.span,duration,unit)
-    if(showZones){
-      for(const {startUs,endUs} of bands){
-        const start=w*startUs/duration
-        const width=Math.max(5,w*(endUs-startUs)/duration)
-        c.fillStyle=zvs?'#00ff9d55':'#ff157a99'
-        c.fillRect(start,0,width,h)
-        if(!zvs){
-          c.strokeStyle='#ff98ca'
-          c.beginPath()
-          for(let y=0;y<h;y+=6){c.moveTo(start,y);c.lineTo(start+width,y-width)}
-          c.stroke()
-        }
+function drawScope(c:CanvasRenderingContext2D,width:number,height:number,props:ScopeProps,
+  tracks:Signal[],settings:Settings,stacked:boolean,cursor:number|undefined){
+  const {duration,unit,zones,events,sampleStep}=props
+  const {time,offset,scales}=settings
+  const w=width-left-right,h=height-bottom,span=time*10
+  if(w<1||h<1||!tracks.length)return
+  const x=(t:number)=>(t-offset)*w/span
+  const start=sampleStep?0:Math.floor(offset/duration)
+  const end=sampleStep?0:Math.floor((offset+span)/duration)
+  const lane=h/(stacked?tracks.length:1)
+  const compact=!stacked&&tracks.length>4
+  const header=headerHeight(stacked,tracks.length)
+  const dense=end-start>w/3
+  const plot=lane-header-4
+  c.translate(left,0)
+  c.font='11px "JetBrains Mono Variable", monospace'
+  c.textBaseline='middle'
+  c.lineWidth=1
+  c.fillStyle='#adc1d6'
+  // Anchor tick labels to physical time while the trace is panned.
+  const firstTick=Math.ceil(offset/time-1e-9)
+  for(let j=firstTick;j<=firstTick+10;j++){
+    const px=x(j*time)
+    if(px>w+0.01)break
+    c.fillStyle='#2b4054'
+    c.fillRect(px,0,1,h)
+    if(j%(w<280?5:2)===0){
+      c.fillStyle='#adc1d6'
+      c.textAlign=px<20?'left':px>w-26?'right':'center'
+      c.fillText(fmt(j*time),px,h+10)
+    }
+  }
+  c.textAlign='right'
+  c.fillStyle='#adc1d6'
+  c.fillText(unit,-5,h+10)
+  c.save()
+  c.beginPath()
+  c.rect(0,0,w,h)
+  c.clip()
+  for(let k=start;!dense&&k<=end;k++){
+    for(const zone of zones??[]){
+      const x0=x(k*duration+zone.startUs)
+      const band=Math.max(3,(zone.endUs-zone.startUs)*w/span)
+      c.fillStyle=zone.zvs?'#00ff9d55':'#ff166588'
+      c.fillRect(x0,0,band,h)
+      if(!zone.zvs){
+        c.save()
+        c.beginPath()
+        c.rect(x0,0,band,h)
+        c.clip()
+        c.strokeStyle='#ff93b6'
+        c.beginPath()
+        for(let y=0;y<h+band;y+=6){c.moveTo(x0,y);c.lineTo(x0+band,y-band)}
+        c.stroke()
+        c.restore()
       }
     }
-    events?.forEach(([time,label])=>{
-      const x=w*time/duration
-      c.fillStyle='#ffcf69'
-      c.fillRect(x,0,1,h)
+    for(const [t,label] of events??[]){
+      const px=x(k*duration+t)
+      c.fillStyle='#ffc764'
+      c.fillRect(px,0,1,h)
       c.textAlign='left'
-      c.fillText(label,x+3,12)
-    })
-    channels.forEach(({data},i)=>{
-      if(!visible[i])return
-      const {span,offset}=stats[i]
-      c.beginPath()
-      data.forEach((v,j)=>c.lineTo(j*w/(data.length-1),h*(1-(v-offset)/span)/2))
-      trace(c,palette[i])
-    })
-    if(cursor!==undefined){
-      c.fillStyle='#efffff'
-      c.fillRect(w*cursor,0,1,h)
-      stats.forEach(({offset,span},i)=>{
-        if(!visible[i])return
-        const values=channels[i].data
-        c.beginPath()
-        c.fillStyle=palette[i]
-        c.arc(w*cursor,h*(1-(values[Math.round(cursor*(values.length-1))]-offset)/span)/2,3,0,2*Math.PI)
-        c.fill()
-      })
+      c.fillText(label,px+3,header+7)
     }
-  })
-  const channel=channels[first]
-  function move(e:PointerEvent<HTMLCanvasElement>){
-    const rect=e.currentTarget.getBoundingClientRect()
-    const t=Math.min(1,Math.max(0,(e.clientX-rect.left-46)/(rect.width-54)))
-    if(syncPhase&&e.currentTarget.hasPointerCapture(e.pointerId))seek(t)
-    setCursor(t)
   }
-  const bulk=channels.findIndex(c=>c.label==='Vbulk')
-  const labels=channels.map(c=>c.label)
-  const mos=labels.filter(x=>/^(Vgs|Vds|IL$|Ir$)/.test(x)&&!/(Q2|Qh)/.test(x))
-  return <article className="glass instrument scope">
-    <h2><Activity/>{title}<em>{info}</em></h2>
-    <div className="combos">
-      {mos.length>0&&<button onClick={()=>choose(mos)}>MOS 管体检</button>}
-      {labels.includes('Vbulk')&&<button onClick={()=>choose(['Vbulk',...labels.filter(x=>/^(Vin|Iin|Ir|Isec|Vac|Vout)$/.test(x))])}>母线体检</button>}
-      <button onClick={()=>choose(labels)}>全通道</button>
-    </div>
-    <div className="legend">{channels.map((s,i)=><button key={s.label} aria-pressed={visible[i]}
-      style={{color:palette[i]}} onClick={()=>choose(visible[i]?active.filter(x=>x!==s.label):[s.label,...active])}>{s.label}</button>)}</div>
-    <div className="chart-area">
-      <canvas ref={ref} aria-label={title} onPointerLeave={()=>setCursor(undefined)}
-        onPointerDown={e=>{e.currentTarget.setPointerCapture(e.pointerId);move(e)}} onPointerMove={move}
-        onPointerUp={()=>setCursor(undefined)} onPointerCancel={()=>setCursor(undefined)}/>
-      {syncPhase&&<PhaseLine/>}
-      {cursor!==undefined && <div className="probe" style={cursor>0.5?{left:48}:{right:10}}>
-        {(cursor*duration).toFixed(2)} {unit}
-        {channels.map(({data,label,unit},i)=>visible[i]&&<div key={label} style={{color:palette[i]}}>
-          {label} {data[Math.round(cursor*(data.length-1))].toFixed(2)} {unit}</div>)}
-      </div>}
-    </div>
-    <footer>{bulk>=0&&visible[bulk]&&stats[bulk].max!==stats[bulk].min?
-      'Vbulk · '+stats[bulk].min.toFixed(3)+' – '+stats[bulk].max.toFixed(3)+' V':active.length?channel.label+' · 峰值 '+primary.peak.toFixed(2)+' '+channel.unit+' · RMS '+primary.rms.toFixed(2)+' '+channel.unit:'点击通道开始测量'}</footer>
-    <small className={showZones?zvs?'good':'warn':''}>{showZones?zvs?'绿色带 · ZVS 死区 150 ns，Vds 先归零':'硬开关交叠损耗区 · 红斜纹处 Vds 尚未归零':'独立量程 · 纵轴跟随首通道'+(syncPhase?' · 拖动定相位':'')}</small>
-  </article>
+  c.restore()
+  const origins=new Set<number>()
+  tracks.forEach((s,i)=>{
+    const {data,color,label,id,unit:u,peak}=s
+    const {div,base,bipolar}=scales[label]
+    const top=stacked?lane*i:0
+    const divisions=stacked&&!bipolar?6:8
+    const dy=plot/divisions
+    const origin=top+header+dy*(bipolar?divisions/2:stacked?5.3:7)
+    const y=(v:number)=>origin-(v-base)*dy/div
+    if(stacked||!i){
+      c.fillStyle='#213549'
+      for(let j=-divisions;j<=divisions;j++){
+        const line=origin+dy*j
+        if(line>=top+header&&line<top+lane)c.fillRect(0,line,w,0.8)
+      }
+    }
+    const clipped=y(s.min)>top+lane||y(s.max)<top+header
+    c.textAlign='right'
+    const badge=top+(stacked?0:compact?Math.floor(i/2)*16:i*16)
+    const badgeWidth=compact?width/2:width
+    const badgeX=compact&&i%2?width/2-left:-left
+    c.fillStyle='#0b1929'
+    c.fillRect(badgeX,badge,badgeWidth,16)
+    c.fillStyle=color
+    const mark=dense?' 密集':clipped?' 溢出':''
+    const ref=base&&!stacked?' @'+fmt(base)+u:''
+    const pk=compact?'':' · Pk '+peak.toFixed(1)+u
+    const warning=zones&&i===0
+    const maxWidth=badgeWidth-10-(warning?(compact?38:92):0)
+    c.fillText(id+' '+label+' · '+fmt(div)+u+'/div'+ref+pk+mark,badgeX+badgeWidth-9,badge+8,maxWidth)
+    if(zones&&i===0){
+      c.textAlign='left'
+      c.fillStyle=zones[0].zvs?'#4effba':'#FF7A90'
+      c.fillText(zones[0].zvs?(compact?'ZVS':'ZVS · 150ns'):(compact?'硬开关':'硬开关交叠'),-left+5,8)
+    }
+    c.fillStyle=color+'72'
+    c.fillRect(0,origin,w,1)
+    c.fillStyle=color
+    c.textAlign='right'
+    if(stacked){
+      if(!base)c.fillText(id+' ▸',-2,origin,left-3)
+      const delta=bipolar?3:4
+      c.fillText(fmt(base+div*delta),-4,origin-dy*delta,left-5)
+      if(bipolar)c.fillText(fmt(base-div*delta),-4,origin+dy*delta,left-5)
+      if(base)c.fillText(fmt(base)+'▸',-2,origin,left-2)
+    }else if(!origins.has(origin)){
+      origins.add(origin)
+      const shared=tracks.filter(a=>scales[a.label].bipolar===bipolar)
+      const common=shared.every(a=>scales[a.label].base===base)
+      c.fillStyle='#dceafa'
+      c.fillText((common?fmt(base):'REF')+' ▸',-2,origin,left-3)
+    }
+    c.save()
+    c.beginPath()
+    c.rect(0,top+header,w,plot+4)
+    c.clip()
+    c.beginPath()
+    const dt=sampleStep??duration/(data.length-1)
+    if(dense){
+      c.fillStyle=color+'80'
+      c.fillRect(0,y(s.max),w,Math.max(1,y(s.min)-y(s.max)))
+    }
+    for(let k=start;!dense&&k<=end;k++){
+      const t0=k*duration
+      const lo=Math.max(0,Math.floor((offset-t0)/dt))
+      const hi=Math.min(data.length-1,Math.ceil((offset+span-t0)/dt))
+      for(let n=lo;n<=hi;n++)c.lineTo(x(t0+n*dt),y(data[n]))
+      if(sampleStep&&hi===data.length-1)c.lineTo(x(duration),y(data[hi]))
+    }
+    trace(c,color,1.65)
+    if(cursor!==undefined){
+      const value=read(s,offset+cursor*span,duration,sampleStep)
+      if(value!==undefined){
+        c.fillStyle=color
+        c.beginPath()
+        c.arc(w*cursor,y(value),3.2,0,Math.PI*2)
+        c.fill()
+      }
+    }
+    c.restore()
+  })
+  if(cursor!==undefined){
+    c.fillStyle='#f4ffff'
+    c.fillRect(w*cursor,0,1,h)
+  }
 }
 
-function PhaseLine(){
+function PhaseLine({settings,duration,stopped,finite,count,stacked}:{
+  settings:Settings,duration:number,stopped:boolean,finite:boolean,count:number,stacked:boolean
+}){
   const {phase}=usePhase()
-  return <div className="phase-track"><i data-phase={phase} style={{left:phase*100+'%'}}/></div>
+  const last=useRef(phase)
+  useLayoutEffect(()=>{if(!stopped)last.current=phase},[phase,stopped])
+  const current=stopped?last.current:phase
+  const {offset,time}=settings
+  const cycle=finite?0:Math.ceil(offset/duration-current)
+  const ratio=((cycle+current)*duration-offset)/(10*time)
+  if(ratio<0||ratio>1)return null
+  const header=headerHeight(stacked,count)
+  const lane=stacked?100/count:100
+  return <div className="phase-track" style={{left,right,bottom,
+    maskImage:'repeating-linear-gradient(transparent 0 '+header+'px,black '+header+'px '+lane+'%)'}}>
+    <i data-phase={current} style={{left:ratio*100+'%'}}/>
+  </div>
+}
+
+export function Oscilloscope(live:ScopeProps) {
+  const probes=useProbes()
+  const [freeze,setFreeze]=useState<ScopeProps>()
+  const props=freeze??live
+  const {channels,duration,unit,title,info,linked,syncPhase=linked,sampleStep}=props
+  const signals=useMemo(()=>channels.map(measure),[channels])
+  const [local,setLocal]=useState(()=>channels.filter(s=>s.enabled!==false).map(s=>s.label))
+  const active=linked?probes.active:local
+  const choose=linked?probes.choose:setLocal
+  const [stacked,setStacked]=useState(true)
+  const [settings,set]=useState(()=>setup(signals,duration,unit))
+  const [cursor,setCursor]=useState<number>()
+  const drag=useRef<{x:number,y:number,offset:number,scroll:number}|undefined>(undefined)
+  const tracks=signals.filter(s=>active.includes(s.label))
+  const focus=tracks.find(s=>s.label===active[0])??tracks[0]??signals[0]
+  const {time,offset,scales}=settings
+  const span=10*time
+  const div=scales[focus.label].div
+  const ref=usePlot((ctx,w,h)=>drawScope(ctx,w,h,props,tracks,settings,stacked,cursor))
+
+  function position(x:number){
+    const rect=ref.current!.getBoundingClientRect()
+    return clamp((x-rect.left-left)/(rect.width-left-right),0,1)
+  }
+  function zoom(vertical:boolean,change:(v:number)=>number,anchor:number){
+    set(prev=>{
+      if(vertical){
+        const scale=prev.scales[focus.label]
+        const div=clamp(change(scale.div),1e-8,5e6)
+        return {...prev,scales:{...prev.scales,[focus.label]:{...scale,div}}}
+      }
+      const next=clamp(change(prev.time),ceiling(duration/10000),ceiling(duration*(sampleStep?0.1:2)))
+      const start=prev.offset+10*anchor*(prev.time-next)
+      return {...prev,time:next,offset:sampleStep?clamp(start,0,Math.max(0,duration-10*next)):start}
+    })
+  }
+  function step(vertical:boolean,direction:number,anchor=0){
+    zoom(vertical,v=>stepRange(v,direction),anchor)
+  }
+  useScopeGestures(ref,{
+    step,position,cancelDrag(){drag.current=undefined;setCursor(undefined)},
+    pinch(vertical,factor,anchor,finish){zoom(vertical,v=>finish?nearest(v):v*factor,anchor)}
+  })
+  function move(e:PointerEvent<HTMLCanvasElement>){
+    if(!e.isPrimary || (e.pointerType==='touch'&&!drag.current))return
+    const x=position(e.clientX)
+    setCursor(x)
+    if(drag.current){
+      const dy=drag.current.y-e.clientY
+      if(e.pointerType==='touch'&&Math.abs(dy)>Math.abs(drag.current.x-x)*e.currentTarget.clientWidth){
+        e.currentTarget.closest('.scope-scroll')!.scrollTop=drag.current.scroll+dy
+        return
+      }
+      const start=drag.current.offset+(drag.current.x-x)*span
+      set(prev=>({...prev,offset:sampleStep?clamp(start,0,Math.max(0,duration-span)):start}))
+    }
+  }
+  function release(e:PointerEvent<HTMLCanvasElement>){
+    const x=position(e.clientX)
+    if(drag.current && syncPhase && !freeze && Math.abs(drag.current.x-x)<0.006 && Math.abs(drag.current.y-e.clientY)<5){
+      const cycle=(offset+x*span)/duration
+      probes.seek(sampleStep?clamp(cycle,0,1):cycle-Math.floor(cycle))
+    }
+    drag.current=undefined
+  }
+  const labels=signals.map(s=>s.label)
+  const mos=labels.filter(x=>/^(Vgs|Vds|IL$|Ir$)/.test(x)&&!/(Q2|Qh)/.test(x))
+  const t=offset+(cursor??0)*span
+  function dial(vertical:boolean,value:string){
+    const name=vertical?focus.label+' 纵向档位':'时基'
+    return <div className="scope-dial" style={{color:vertical?focus.color:undefined}}>
+      <button aria-label={name+'减小'} onClick={()=>step(vertical,-1)}>−</button>
+      <span>{value}/div</span>
+      <button aria-label={name+'增大'} onClick={()=>step(vertical,1)}>+</button>
+    </div>
+  }
+  return <article className="glass instrument scope">
+    <div className="scope-row scope-tools">
+      <h2 title={info}>{title}</h2>
+      {dial(false,timeText(time,unit))}
+      {dial(true,fmt(div)+focus.unit)}
+      <button onClick={()=>setStacked(!stacked)} title={stacked?'切换到叠加模式':'切换到分轨模式'}>{stacked?'叠加':'分轨'}</button>
+      <button onClick={()=>set(setup(signals,duration,unit,true))}>AUTO</button>
+      <button className="acquire" aria-pressed={!freeze} title={freeze?'恢复采集':'冻结波形'}
+        onClick={()=>setFreeze(freeze?undefined:live)}>{freeze?'STOP':'RUN'}</button>
+    </div>
+    <div className="scope-row scope-channels">
+      <select aria-label="通道预设" value="" onChange={e=>{
+        const value=e.target.value
+        choose(value==='mos'?mos:value==='bus'?['Vbulk',...labels.filter(x=>/^(Vin|Iin|Ir|Isec|Vac|Vout)$/.test(x))]:labels)
+      }}>
+        <option disabled value="">体检</option>
+        {mos.length>0&&<option value="mos">MOS 体检</option>}
+        {labels.includes('Vbulk')&&<option value="bus">母线体检</option>}
+        <option value="all">全通道</option>
+      </select>
+      {signals.map(s=>{
+        const selected=s===focus,visible=tracks.includes(s)
+        return <button key={s.label} style={{color:s.color}} aria-pressed={visible}
+          data-focus={selected} title={s.id+' '+s.label+' · RMS '+fmt(s.rms)+s.unit+' · 点击选中，再点隐藏'}
+          onClick={()=>{
+            const rest=active.filter(x=>x!==s.label)
+            choose(selected&&tracks.length>1?rest:[s.label,...rest])
+          }}>{s.label}{selected&&tracks.length>1?' ×':''}</button>
+      })}
+      <span>{info}</span>
+    </div>
+    <div className="scope-scroll">
+      <div className="chart-area" style={{minHeight:(stacked?tracks.length*74:headerHeight(false,tracks.length)+100)+bottom}}>
+        <canvas ref={ref} aria-label={title} onPointerLeave={()=>{if(!drag.current)setCursor(undefined)}}
+          onPointerDown={e=>{
+            if(!e.isPrimary||e.button!==0)return
+            e.currentTarget.setPointerCapture(e.pointerId)
+            drag.current={x:position(e.clientX),y:e.clientY,offset,scroll:e.currentTarget.closest('.scope-scroll')!.scrollTop}
+            move(e)
+          }} onPointerMove={move} onPointerUp={release}
+          onPointerCancel={()=>{drag.current=undefined;setCursor(undefined)}}/>
+        {syncPhase&&<PhaseLine settings={settings} duration={duration} stopped={!!freeze}
+          finite={!!sampleStep} count={tracks.length} stacked={stacked}/>}
+        {cursor!==undefined && <div className="probe" style={cursor>0.5?{left}:{right}}>
+          {t.toFixed(3)} {unit}
+          {tracks.map(s=>{
+            const value=read(s,t,duration,sampleStep)
+            return <div key={s.label} style={{color:s.color}}>
+              {s.label} {value===undefined?'—':value.toFixed(2)+' '+s.unit}</div>
+          })}
+        </div>}
+      </div>
+    </div>
+  </article>
 }
