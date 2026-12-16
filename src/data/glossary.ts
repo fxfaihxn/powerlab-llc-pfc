@@ -1,11 +1,12 @@
-export const categories = ['通用电学符号','MOSFET 与开关','PFC 功率因数校正','LLC 谐振变换器'] as const
-export type Category = typeof categories[number]
+export const categories = ['通用电学','MOSFET 与开关','AC-DC 整流','隔离 DC-DC'] as const
+export const allCategories = [...categories,'电源通讯'] as const
+export type Category = typeof allCategories[number]
 
 function group(category:Category){
   return <K extends string>(id:K,name:string,english:string,plain:string,role:string,tip:string,math?:string)=>
     ({id,name,english,plain,role,tip,math,category})
 }
-const [basic,mos,pfc,llc]=categories.map(group)
+const [basic,mos,pfc,llc,bus]=allCategories.map(group)
 
 export const glossary=[
   basic('V','电压','Voltage','电压是两点之间推动电荷移动的势差。','每库仑电荷跨过 1 V，能量变化 1 J。','读波形先找参考点，栅极对地和栅极对源极可能差很多。'),
@@ -27,7 +28,7 @@ export const glossary=[
   pfc('THD','总谐波失真','Total Harmonic Distortion','电流波形里混入了多少基波之外的整数倍频率成分。','将各次谐波有效值平方求和再开方，除以基波有效值。','基波很小时比值容易变大，比较时要看负载。'),
   pfc('CCM','连续导通模式','Continuous Conduction Mode','一个开关周期内，电感电流一直没有降到零。','电感在下一次储能前仍有电流，通常能减小相对纹波。','轻载时注意 IL 谷值，选中 CCM 也可能出现断续。'),
   pfc('CrM','临界导通模式','Critical Conduction Mode','电感电流刚好回到零，下个周期就开始。','开关频率随输入瞬时电压和负载调整，工作在连续和断续的分界。','也写作 CrCM。比较同样平均电流时的峰值。'),
-  pfc('DCM','断续导通模式','Discontinuous Conduction Mode','电感电流降为零后还会停一会儿。','储能和放能之间多出零电流区间，增益会受负载影响。','找一段平坦的零电流线，只有一个触零点更接近 CrM。'),
+  pfc('DCM','断续导通模式','Discontinuous Conduction Mode','电感电流降为零后还会停一会儿。','储能和放能之间多出零电流区间，增益会受负载影响。','找一段平坦的零电流线，只有一个过零点更接近 CrM。'),
   pfc('Boost','Boost 升压','Boost Converter','先让电感存能，再让它与输入一起给高压端送电。','开关导通时电流上升，关断时电感经整流通路向母线放能。','稳压目标需高于输入峰值，265 V 交流峰值约 375 V。'),
   pfc('图腾柱','图腾柱无桥 PFC','Totem-Pole PFC','用两个开关桥臂完成整流和升压。','快桥臂调节电感电流，慢桥臂按交流极性切换回路，减少桥式整流压降。','切换正负半周，观察快桥臂中负责储能的管子如何互换。'),
   llc('LLC','LLC 谐振腔 (Lr/Cr/Lm)','LLC Resonant Tank','两只电感和一只电容配合，让能量按节奏交换。','Lr 与 Cr 串联谐振，励磁电感 Lm 并在理想变压器原边，调频会改变增益。','半桥和全桥的驱动幅度不同，比较输出时要固定匝比。'),
@@ -41,11 +42,77 @@ export const glossary=[
   llc('Q','品质因数','Quality Factor','这里用它表示负载对谐振腔的影响。','用特征阻抗除以折算到原边的交流等效负载电阻，决定增益曲线的形状。','本模型负载电阻越大，Q 越小。'),
   llc('k','电感比','Inductance Ratio','励磁电感是谐振电感的多少倍。','改变 k 会移动低频谐振点，影响增益范围与励磁电流。','默认 Lm 为 200 μH，Lr 为 40 μH，因此 k 等于 5。'),
   llc('FHA','基波等效分析','First Harmonic Approximation','把方波中最主要的正弦分量拿出来算增益。','将整流器和负载折算为交流电阻，利用阻抗关系估计稳态工作点。','远离谐振点或极轻载时，高次谐波和寄生参数会降低估算精度。'),
+  basic('IQ','主开关管电流','Switch Current','与 IL、ID 并列时，IQ 表示流过主开关管 Q 的电流。','Boost 储能时 IQ 跟随电感电流，关断后电流换到整流支路。','芯片手册里的 Iq 也常指静态电流（Quiescent Current），要结合电路和测量条件区分。'),
+  basic('ID','续流/整流支路电流','Rectifier Branch Current','主开关关断后，电感向整流支路送出的电流。','理想 Boost 中，二极管导通时 ID 等于 IL。','此处 D 标记整流支路。查 MOSFET 的漏极电流请搜 Id。'),
+  basic('IL','电感总电流','Inductor Current','电感中的电流不能在有限电压下突变。','理想 Boost 中，以统一方向计，节点电流守恒使 IL 等于两条支路之和。','把 IQ、ID 与 IL 叠加比较，注意图腾柱负半周的参考方向。','I_L=I_Q+I_D'),
+  pfc('Interleaving','多相交错并联','Interleaved Parallel Operation','多路功率级分担负载，开关时刻依次错开。','两相错开 180°，三相错开 120°，让电感电流的升降相互补偿。','交错解决时间配合，均流还需要控制各相平均电流。'),
+  pfc('纹波对消','纹波对消率','Ripple Cancellation','各相电流相加后，峰峰值可比同步开关小很多。','用同步并联时的 N 倍单相纹波作比较基准。','两相电感一致且占空比为一半时，理想三角纹波可完全抵消。','K=1-\\Delta I_{total}/(N\\Delta I_L)'),
+  pfc('TCM','三角电流模式','Triangular Current Mode','控制电感电流越过零点，留出短暂反向区间。','反向电流帮助桥臂寄生电容换流，创造 ZVS 条件。','反向电流太大会增加有效值和导通损耗。'),
+  pfc('Vienna','三相维也纳整流器','Vienna Rectifier','用三组双向开关将三相交流整流到分裂母线。','闭合时相节点连接中点，断开时电流方向决定哪只二极管导通。','二极管限制功率方向，不能像有源逆变器那样回馈电网。'),
+  pfc('三电平','三电平拓扑','Three-Level Converter','桥臂相对中点能输出正、零、负三个电平。','800 V 母线平衡时，桥臂电平为 +400 V、0 V 和 −400 V。','三电平描述电压级数，三相描述电源相数。'),
+  pfc('ΔN','中点电位平衡','Neutral-Point Balance','让串联母线电容尽量均分总电压。','调节流入中点的净电荷可以抑制电压漂移。','总压保持 800 V 时也可能出现 440 V 和 360 V 的不均分。'),
+  llc('Flyback','反激变换器','Flyback Converter','开通时先在磁性元件储能，关断后再由副边送出。','原副边分时传能，原边开通时输出电容维持负载。','绕组同名端的位置决定整流二极管何时正偏。'),
+  llc('Vor','反射电压','Reflected Voltage','副边输出电压和整流压降按匝比折算到原边。','反激释能时，主开关承受输入电压加反射电压。','区分持续的反射平台和短暂的漏感尖峰。','V_{or}=(N_p/N_s)(V_o+V_f)'),
+  llc('Llk','漏感','Leakage Inductance','某绕组的部分磁通未与另一绕组耦合。','漏感储能在关断时会给寄生电容充电。','DAB 可以利用漏感作为移相电感的一部分。','E_{lk}=L_{lk}I_{pk}^2/2'),
+  llc('Vspike','漏感尖峰','Leakage Voltage Spike','关断瞬间 Vds 高出反射平台的短时电压。','漏感电流无法瞬间消失，寄生电容和钳位支路决定峰值。','测量尖峰时过长的探头地线也会引入振铃。'),
+  llc('RCD','RCD 钳位电路','Resistor Capacitor Diode Clamp','二极管引导漏感电流给电容充电，电阻消耗这部分能量。','限制反激关断时开关两端的峰值。','本实验的钳位电压以输入正母线为参考，需加上 Vin 才是总应力。'),
+  llc('Forward','双管正激变换器','Two-Switch Forward Converter','两只主开关同步开通时，副边立即向输出电感送电。','关断时原边复位，副边由续流二极管保持负载电流。','理想复位期间每只主开关的电压被钳位在输入电压附近。'),
+  llc('磁复位','磁复位','Core Reset','每周期让磁通回到初始值，避免偏磁逐步积累。','双管正激的反向复位电压和输入等幅，需要至少同样长的复位时间。','实际设计保留空档，使 D 小于 0.5。'),
+  llc('去磁二极管','去磁二极管','Reset Diode','关断后为励磁电流提供回到输入电容的路径。','双管正激中 D1 和 D2 同时导通，绕组两端电压反向。','复位完成后这对二极管截止，副边仍可续流。'),
+  llc('DAB','双有源桥','Dual Active Bridge','高频变压器两侧各有一个可控制的全桥。','两桥方波之差施加在串联电感上，改变电流斜率和净功率。','实验中负移相代表副边领先，能量从 V2 回到 V1。'),
+  llc('SPS','单移相控制','Single Phase Shift','保持两桥各自的方波占空比为一半，仅调节相对时间差。','在 ±90° 范围内，移相绝对值增大时传输功率幅值增大。','代入公式时先把角度转换为弧度。'),
+  llc('回流功率','回流功率','Backflow Power','一个周期中与净传能方向相反的瞬时功率所贡献的平均值。','回流会增加电流有效值和导通损耗。','实验占比以原边双向能量绝对值之和为分母，区别于净反向回馈。'),
+  bus('CAN','CAN 差分信号','Controller Area Network','接收器比较 CAN_H 与 CAN_L 两线的电压差。','典型高速 CAN 显性时两线约 3.5 V 和 1.5 V，隐性时都约 2.5 V。','观察 Vdiff 能减弱两线共有的干扰。','V_{diff}=V_H-V_L'),
+  bus('Dominant','显性位与隐性位','Dominant and Recessive Bits','CAN 逻辑 0 为显性，逻辑 1 为隐性。','多个节点同时发送时，只要有节点发 0，总线就呈显性。','差分电压较高对应逻辑 0，别把电压高低直接当作位值。'),
+  bus('仲裁','非破坏性总线仲裁','Non-Destructive Arbitration','发送节点边发边听，发现自己发 1 却读到 0 时退出仲裁。','同格式数据帧从标识符最高位开始比较，较小 ID 先取得总线。','失败节点等待下一次机会，获胜帧继续传输。'),
+  bus('120Ω','120Ω 终端电阻','CAN Bus Termination','高速 CAN 主干的两个物理端点各用一只匹配电缆阻抗的电阻。','匹配能减少电压波在端点反射，改善采样裕量。','两只 120 Ω 并联约 60 Ω，不需要每个节点都接终端。'),
+  bus('CRC','循环冗余校验','Cyclic Redundancy Check','发送方把帧内容按生成多项式计算成校验值。','经典 CAN 使用 15 位 CRC，接收方重新计算以发现传输差错。','CRC 不能提供报文来源认证。'),
+  bus('I2C','I2C 开漏输出与上拉电阻','Inter-Integrated Circuit','器件只能主动拉低总线，释放后由电阻拉高。','SCL 提供时钟，SDA 传数据。共享线允许多个器件轮流拉低。','上拉阻值过大使上升变慢，过小会增加低电平灌电流。'),
+  bus('START/STOP','起始与停止条件','Start and Stop Conditions','SCL 为高时，SDA 下降表示开始，上升表示停止。','重复起始可在不释放总线的情况下切换读写方向。','普通数据位在时钟高电平期间应保持稳定。'),
+  bus('ACK/NACK','应答与非应答','Acknowledge and Not Acknowledge','I2C 每发完八位，发送方在第九个时钟释放 SDA。','接收方拉低表示 ACK，保持释放为 NACK。','读最后一个字节后主机主动发 NACK 表示结束，与地址未应答不同。'),
+  bus('RC','RC 上升沿时间','RC Rise Time','上拉电阻给总线电容充电，电压按指数规律上升。','从电源电压的 30% 升至 70% 约需 0.8473 倍时间常数。','400 kHz 快速模式下，超过 300 ns 会压缩高电平采样裕量。','t_r=\\ln(7/3)R_{pu}C_{bus}'),
+  bus('PMBus','数字电源管理总线','Power Management Bus','以 SMBus 为基础，用统一命令控制和监测电源。','READ_VOUT 读电压，VOUT_COMMAND 写目标，STATUS_WORD 查询状态。','实际电压换算需核对设备的 VOUT_MODE 和数据格式。'),
+  bus('CAN_H','CAN 高线电压','CAN High','双绞线中的高线，显性时向上抬升。','从约 2.5 V 升到 3.5 V，与低线一起产生差分电压。','单看这根线无法分辨共模噪声，同时打开 CAN_L。'),
+  bus('CAN_L','CAN 低线电压','CAN Low','双绞线中的低线，显性时电压下降。','从约 2.5 V 降到 1.5 V，与高线反向变化。','断开终端时，留意下降沿后的振铃。'),
+  bus('Vdiff','差分电压','Differential Voltage','同一时刻高线电压减去低线电压。','接收器用这个差值区分显性和隐性。','本例 2 V 表示逻辑 0，接近 0 V 表示逻辑 1。','V_{diff}=V_H-V_L'),
+  bus('Bit','总线逻辑位','Bus Bit','一个位时间内传输的二进制数字。','把 Bit 与 Vdiff 对齐就能看出物理电压怎样表示 0 和 1。','本通道表示发送逻辑，不是对失真波形的重新解码。'),
+  bus('SCL','串行时钟线','Serial Clock','主机用它给通信打拍子。','正常数据传输时，每个高电平对应 SDA 上的一位。','若上拉太弱，时钟线可能始终到不了高电平门槛。'),
+  bus('SDA','串行数据线','Serial Data','主机与从机轮流使用这根线发送数据。','时钟低时换数据，时钟高时保持稳定。','高时钟期间的下降沿和上升沿分别是起始与停止条件。'),
+  bus('位填充','位填充','Bit Stuffing','发送器在连续五个相同位之后自动插入一个相反位。','经典 CAN 从 SOF 到 CRC 序列执行此规则，让接收器有边沿可以同步。','接收端会移除填充位，因此总帧长会变，数据字节数不变。'),
+  llc('Ir','谐振电流','Resonant Current','在 LLC 的串联谐振电感和电容中流动的电流。','与励磁电流之差决定折算到原边的负载电流。','换相时观察方向和幅值，二者都会影响 ZVS。'),
+  llc('Isec','副边电流','Secondary Current','流过变压器副边或其整流支路的电流。','它把磁耦合传来的能量送向输出端。','反激副边电流是脉冲，峰值不同于负载平均电流。'),
+  llc('Ipri','原边电流','Primary Current','输入侧开关导通时流过原边的电流。','反激靠它建立磁场，正激还包含折算的负载电流。','正激的复位回路另看 Ireset。'),
+  llc('Ireset','去磁回馈电流','Reset Current','正激两管关断后，经去磁二极管流回输入端的电流。','它让磁芯复位并回收励磁能量。','降到零后至下一次开通前的时间就是复位余量。'),
+  ...(['ILout','ILo'] as const).map(id=>llc(id,'输出滤波电感电流','Output Inductor Current','流过正激输出电感 Lo 的电流。','主开关关断后靠 D4 续流，让输出供电保持连续。','ILout 与 ILo 表示同一电流，稳态平均值等于负载电流。')),
+  llc('ILk','移相电感电流','Transfer Inductor Current','双有源桥两座桥之间的能量传递电流。','桥间电压差决定斜率，正负方向随换相改变。','判断净功率要对瞬时功率取周期平均。'),
+  ...(['IL1','IL2','IL3'] as const).map((id,i)=>pfc(id,'第 '+(i+1)+' 相电感电流','Phase '+(i+1)+' Inductor Current','交错并联中第 '+(i+1)+' 路电感的瞬时电流。','与另外各相错开，减小合成纹波。','两相错开 180°，三相错开 120°。TCM 可短暂反向。')),
+  pfc('Itotal','交错并联总输入电流','Total Interleaved Current','在同一时刻把所有支路的电感电流相加。','用合计峰峰值衡量纹波对消效果。','此通道按整流方向计，负半周实际交流侧的参考方向相反。'),
+  pfc('IL+','电感电流上包络','Upper Current Envelope','连接每个开关周期的电感电流峰值形成的曲线。','用来检查工频周期中的最大电流。','上包络与下包络之差就是该工况的开关纹波。'),
+  pfc('IL−','电感电流下包络','Lower Current Envelope','连接每个开关周期谷值形成的曲线。','帮助判断是否进入临界或断续模式。','谷值为零时还要看开关周期内是否存在零电流平台。'),
+  llc('Vab','原边全桥输出电压','Primary Bridge Voltage','原边两桥臂中点 A 与 B 的电位差。','两组对角开关交替导通，形成双极性方波。','与 Vcd′ 比较边沿位置即可读出移相。'),
+  llc('Vcd','副边全桥电压','Secondary Bridge Voltage','副边两桥臂中点 C 与 D 的电位差。','它的方波幅值由 V2 决定。','与原边方波相减前要按匝比折算。'),
+  llc('Vcd′','折算至原边的副边全桥电压','Referred Secondary Voltage','把副边方波乘以原副边匝比。','它与 Vab 的差值就是移相电感两端电压。','撇号表示已折算，可直接和原边方波比较。',"V'_{CD}=nV_{CD}"),
+  basic('Vac','交流输入有效值','AC Input RMS Voltage','与交流输入产生相同电阻发热效果的直流电压。','常说的市电 220 V 指有效值。','正弦波峰值等于有效值乘以根号二。'),
+  basic('Vin','输入电压','Input Voltage','电源输入端在某一时刻的电压。','交流输入时会随工频正负交替。','在开关周期视图拉大时基，可看到完整工频正弦。'),
+  basic('Vout','输出电压','Output Voltage','负载两端的电位差。','稳压回路调节功率级，让输出接近设定值。','先看直流基准，再看基准上下的纹波。'),
+  basic('Iin','输入电流','Input Current','电源从上游取用的瞬时电流。','与输入电压相乘得到瞬时输入功率。','功率因数校正后，工频电流应尽量跟随电压。'),
+  ...(['Va','Vb','Vc'] as const).map((id,i)=>pfc(id,'ABC'[i]+' 相相电压','Phase '+ 'ABC'[i]+' Voltage','这一相相对于交流侧中性点的电压。','三相基波彼此相差 120°。','平衡时相电压有效值为线电压有效值除以根号三。')),
+  ...(['Ia','Ib','Ic'] as const).map((id,i)=>pfc(id,'ABC'[i]+' 相输入电流','Phase '+ 'ABC'[i]+' Current','这一相流向维也纳整流桥的电流。','正负号决定开关断开时经哪颗二极管换流。','理想单位功率因数下，它与对应相电压同相。')),
+  pfc('Van','三电平桥臂电压','Phase A Pole Voltage','维也纳 A 相开关节点对直流中点 N 的电压。','接通中点时为零，断开时由二极管钳到正轨或负轨。','Va 是电网相电压，Van 是开关节点电压。'),
+  pfc('Vbus+','分裂直流母线正电压','Positive DC Rail','上母线对中点 N 的电压。','平衡时约为总母线电压的一半。','正负轨对中点的绝对值不相等时，需要关注中点漂移。'),
+  ...(['Vbus-','Vbus−'] as const).map(id=>pfc(id,'分裂直流母线负电压','Negative DC Rail','下母线对中点 N 的电压。','平衡时为总母线电压的一半并带负号。','总母线电压等于正轨电位减去负轨电位。')),
+  basic('fs','开关频率','Switching Frequency','每秒重复的开关周期数。','改变开关频率可改变 LLC 增益。','100 kHz 对应 10 μs 周期。'),
+  basic('M','电压增益','Voltage Gain','按电路指定的输入、输出参考值计算的电压比。','用于比较不同工作点的电压变换能力。','DAB 页面用 M 表示折算副边电压与原边电压之比。'),
+  mos('QH','高频上管','High-Side MOSFET','位于正母线与桥臂中点之间的高频开关管。','图腾柱负半周可由上管负责储能。','判断开通要看栅极相对本管源极的电压。'),
+  mos('QL','高频下管','Low-Side MOSFET','位于桥臂中点与负母线之间的高频开关管。','图腾柱正半周可由下管负责储能。','同一桥臂上下管不能同时开通。'),
+  ...(['SL1','SL2'] as const).map((id,i)=>pfc(id,'工频慢管臂'+(i?'下管':'上管'),'Line Frequency MOSFET '+(i+1),'图腾柱中按交流极性切换的慢速开关。','本模型在'+(i?'正':'负')+'半周导通，建立交流回路。','慢管选择电流路径，快管负责高频调节。')),
+  ...(['Vgs(Q1)','Vgs(Q2)','Vgs(Qh)','Vgs(Ql)','Vgs(Q5)','Vgs1','Vgs2'] as const).map(id=>mos(id,'栅源驱动电压','Gate Drive Voltage','对应开关的栅极相对于源极的电压。','用高低电平判断驱动时序。','对比各通道边沿，观察同步、交错或移相控制。')),
+  ...(['Vds(Q1)','Vds(Q2)','Vds(Qh)','Vds(Ql)'] as const).map(id=>mos(id,'漏源电压','Drain–Source Voltage','对应开关漏极相对源极的电压。','用来观察关断应力及开关瞬态。','与同一器件的栅极波形对齐，观察是否零电压开通。')),
 ]
 export type TermId = typeof glossary[number]['id']
 export function searchTerms(keyword:string,category?:Category){
   const query=keyword.trim().toLowerCase()
-  const exact=glossary.find(t=>t.id.toLowerCase()===query)
+  const exact=glossary.find(t=>t.id===keyword.trim())??glossary.find(t=>t.id.toLowerCase()===query)
   if(exact)return !category||category===exact.category?[exact]:[]
   return glossary.filter(t=>(!category||t.category===category)&&
     [t.id,t.name,t.english,t.plain,t.role,t.tip].some(field=>field.toLowerCase().includes(query)))

@@ -7,6 +7,11 @@ export interface Channel {
   label:string
   unit:string
   data:number[]
+  sampleAt?:(tInUnit:number)=>number
+  averageAt?:(tInUnit:number)=>number // Line fundamental when switching ripple is unresolved.
+  caption?:string
+  stepped?:boolean
+  initialDiv?:number // Fixed starting range, AUTO still measures the capture.
   enabled?:boolean
   center?:boolean
   reference?:number // Explicit DC reference follows the capture even when the range is locked.
@@ -21,14 +26,31 @@ interface ScopeProps {
   zones?:ReturnType<typeof simulateLlc>['overlapZone']
   syncPhase?:boolean
   events?:[number,string][]
+  highlight?:[number,number]
+  threshold?:number
   sampleStep?:number // finite transient record, no periodic extension
 }
 
 const left=72, right=7, bottom=19
 const clamp=(v:number,min:number,max:number)=>Math.min(max,Math.max(min,v))
 const fmt=(n:number)=>String(+n.toPrecision(4))
+const channelNames:Record<string,string>={
+  IQ:'主开关管电流 IQ (Switch Current)',ID:'续流/整流支路电流 ID',IL:'电感电流 IL',
+  Vin:'交流输入电压',Iin:'输入电流',Vbulk:'直流母线电压',Vout:'输出电压',Vac:'交流输入有效值',
+  'IL+':'电感电流上包络','IL−':'电感电流下包络',Itotal:'各相电流之和',
+  Ir:'谐振电流',Im:'励磁电流',Isec:'副边电流',Ipri:'原边电流',Ireset:'磁复位电流',
+  ILout:'输出电感电流',ILk:'移相电感电流',Vab:'原边桥输出电压','Vcd′':'副边桥折算电压',
+  Van:'A 相桥臂对中点电压','ΔN':'中点电位偏移','Vbus+':'正母线电压','Vbus−':'负母线电压',
+  Pout:'输出功率',fs:'开关频率',M:'电压增益',CAN_H:'CAN 高线电压',CAN_L:'CAN 低线电压',
+  Vdiff:'差分电压 CAN_H − CAN_L',Bit:'总线逻辑位',SCL:'串行时钟线',SDA:'串行数据线'
+}
+function channelName(label:string){
+  const name=channelNames[label]??(label.startsWith('Vgs')?'栅源驱动电压':label.startsWith('Vds')?'漏源电压':
+    label.startsWith('IL')?'分相电感电流':label.startsWith('V')?'相电压':'相电流')
+  return name.includes(label)?name:name+' '+label
+}
 const divText=(div:number,unit:string)=>unit==='V'&&div<1?fmt(div*1000)+'mV':fmt(div)+unit
-const timeText=(t:number,u:string)=>u==='μs'&&t<1?fmt(t*1000)+'ns':u==='ms'&&t<1?fmt(t*1000)+'μs':fmt(t)+u
+const timeText=(t:number,u:string)=>u==='μs'&&t>=1000?fmt(t/1000)+'ms':u==='μs'&&t<1?fmt(t*1000)+'ns':u==='ms'&&t<1?fmt(t*1000)+'μs':fmt(t)+u
 
 function measure(channel:Channel,i:number){
   const {data}=channel
@@ -52,7 +74,7 @@ export function channelScale(
   if(label==='Vbulk' && zeroBulk){
     return {div:ceiling(Math.max(0.001,peak/5)),base:0,bipolar:false,zeroBulk:true}
   }
-  if(label==='Vout' && reference!==undefined){
+  if((label==='Vout'||label==='Vbus+'||label==='Vbus−') && reference!==undefined){
     const deviation=Math.max(Math.abs(max-reference),Math.abs(min-reference))
     return {div:ceiling(Math.max(0.001,deviation/3)),base:reference,bipolar:true}
   }
@@ -72,8 +94,13 @@ export function channelScale(
 function setup(signals:Signal[],duration:number,unit:string,auto=false,zeroBulk=false){
   const scales:Record<string,Scale>={}
   const highSide=signals.some(s=>s.label==='Vgs(Qh)')
-  for(const s of signals)scales[s.label]=channelScale(s,{auto,zeroBulk,highSide})
-  return {scales,time:nearest(duration/(unit==='μs'?5:10)),offset:0}
+  for(const s of signals){
+    const scale=channelScale(s,{auto,zeroBulk,highSide})
+    if(!auto&&s.initialDiv!==undefined)scale.div=nearest(s.initialDiv)
+    scales[s.label]=scale
+  }
+  const frame=signals.some(s=>s.label==='CAN_H'||s.label==='SCL')
+  return {scales,time:frame?ceiling(duration/10):nearest(duration/(unit==='μs'?5:10)),offset:0}
 }
 type Settings=ReturnType<typeof setup>
 const baseOf=(s:Signal,scale:Scale)=>scale.zeroBulk?0:s.reference??scale.base
@@ -84,10 +111,12 @@ function referenceLabel(s:Signal,scale:Scale){
 const headerHeight=(stacked:boolean,n:number)=>stacked?17:16*(n>4?Math.ceil(n/2):n)
 
 function read(signal:Signal,t:number,duration:number,sampleStep?:number){
+  if(signal.sampleAt)return signal.sampleAt(t)
   const data=signal.data
   if(sampleStep && (t<0 || t>=duration))return
   const index=sampleStep?t/sampleStep:(t/duration-Math.floor(t/duration))*(data.length-1)
   const a=Math.floor(index)
+  if(signal.stepped)return data[a]
   return data[a]+((data[a+1]??data[a])-data[a])*(index-a)
 }
 
@@ -112,6 +141,7 @@ function drawScope(c:CanvasRenderingContext2D,width:number,height:number,props:S
   c.fillStyle='#adc1d6'
   // Anchor tick labels to physical time while the trace is panned.
   const firstTick=Math.ceil(offset/time-1e-9)
+  const ms=unit==='μs'&&time>=1000
   for(let j=firstTick;j<=firstTick+10;j++){
     const px=x(j*time)
     if(px>w+0.01)break
@@ -120,12 +150,12 @@ function drawScope(c:CanvasRenderingContext2D,width:number,height:number,props:S
     if(j%(w<280?5:2)===0){
       c.fillStyle='#adc1d6'
       c.textAlign=px<20?'left':px>w-26?'right':'center'
-      c.fillText(fmt(j*time),px,h+10)
+      c.fillText(fmt(j*time/(ms?1000:1)),px,h+10)
     }
   }
   c.textAlign='right'
   c.fillStyle='#adc1d6'
-  c.fillText(unit,-5,h+10)
+  c.fillText(ms?'ms':unit,-5,h+10)
   c.save()
   c.beginPath()
   c.rect(0,0,w,h)
@@ -161,7 +191,7 @@ function drawScope(c:CanvasRenderingContext2D,width:number,height:number,props:S
   // A shared zero must leave room for both the negative Vin half-cycle and the DC bus.
   const sharedZero=!stacked && tracks.some(s=>scales[s.label].zeroBulk) && tracks.some(s=>s.label==='Vin')
   tracks.forEach((s,i)=>{
-    const {data,color,label,id,unit:u,peak}=s
+    const {data,color,label,id,unit:u}=s
     const {div,bipolar}=scales[label]
     const base=baseOf(s,scales[label])
     const top=stacked?lane*i:0
@@ -176,7 +206,20 @@ function drawScope(c:CanvasRenderingContext2D,width:number,height:number,props:S
         if(line>=top+header&&line<top+lane)c.fillRect(0,line,w,0.8)
       }
     }
-    const clipped=y(s.min)>top+lane||y(s.max)<top+header
+    // The stored cycle describes the full line for range selection. Report
+    // clipping and peak against the actual analytic trace in this window.
+    let min=s.min,max=s.max
+    if(s.sampleAt){
+      min=Infinity
+      max=-Infinity
+      for(let px=0;px<=Math.ceil(w);px++){
+        const value=s.sampleAt(offset+px*span/w)
+        min=Math.min(min,value)
+        max=Math.max(max,value)
+      }
+    }
+    const peak=Math.max(Math.abs(min),Math.abs(max))
+    const clipped=y(min)>top+lane||y(max)<top+header
     c.textAlign='right'
     const badge=top+(stacked?0:compact?Math.floor(i/2)*16:i*16)
     const badgeWidth=compact?width/2:width
@@ -184,12 +227,12 @@ function drawScope(c:CanvasRenderingContext2D,width:number,height:number,props:S
     c.fillStyle=s===focus?'#183046':'#0b1929'
     c.fillRect(badgeX,badge,badgeWidth,16)
     c.fillStyle=color
-    const mark=dense?' 密集':clipped?' 溢出':''
+    const mark=dense&&!s.sampleAt?' 密集':clipped?' 溢出':''
     const ref=referenceLabel(s,scales[label])
     const pk=compact?'':' · Pk '+peak.toFixed(1)+u
     const warning=zones&&i===0
     const maxWidth=badgeWidth-10-(warning?(compact?38:92):0)
-    c.fillText(id+' '+label+' · '+divText(div,u)+'/div'+ref+pk+mark,badgeX+badgeWidth-9,badge+8,maxWidth)
+    c.fillText(id+' '+(s.caption??label)+' · '+divText(div,u)+'/div'+ref+pk+mark,badgeX+badgeWidth-9,badge+8,maxWidth)
     if(zones&&i===0){
       c.textAlign='left'
       c.fillStyle=zones[0].zvs?'#4effba':'#FF7A90'
@@ -224,20 +267,51 @@ function drawScope(c:CanvasRenderingContext2D,width:number,height:number,props:S
     c.beginPath()
     c.rect(0,top+header,w,plot+4)
     c.clip()
+    if(props.highlight){
+      const [a,b]=props.highlight
+      c.fillStyle='#55e3ff27'
+      c.fillRect(x(a),top+header,Math.max(2,x(b)-x(a)),plot+4)
+      c.fillStyle='#71ebffad'
+      c.fillRect(x(b),top+header,1,plot+4)
+    }
     c.beginPath()
     const dt=sampleStep??duration/(data.length-1)
-    if(dense){
+    if(s.sampleAt){
+      for(let px=0;px<=Math.ceil(w);px++)c.lineTo(px,y(s.sampleAt(offset+px*span/w)))
+    }else if(dense){
       c.fillStyle=color+'80'
       c.fillRect(0,y(s.max),w,Math.max(1,y(s.min)-y(s.max)))
     }
-    for(let k=start;!dense&&k<=end;k++){
+    for(let k=start;!s.sampleAt&&!dense&&k<=end;k++){
       const t0=k*duration
       const lo=Math.max(0,Math.floor((offset-t0)/dt))
       const hi=Math.min(data.length-1,Math.ceil((offset+span-t0)/dt))
-      for(let n=lo;n<=hi;n++)c.lineTo(x(t0+n*dt),y(data[n]))
+      for(let n=lo;n<=hi;n++){
+        if(s.stepped&&n>lo){
+          if(data[n]===data[n-1]&&n<hi)continue
+          c.lineTo(x(t0+n*dt),y(data[n-1]))
+        }
+        c.lineTo(x(t0+n*dt),y(data[n]))
+      }
       if(sampleStep&&hi===data.length-1)c.lineTo(x(duration),y(data[hi]))
     }
     trace(c,color,1.65)
+    if(props.threshold!==undefined&&(stacked||!i)){
+      const line=y(props.threshold)
+      c.save()
+      c.strokeStyle='#ff927e'
+      c.setLineDash([5,4])
+      c.beginPath()
+      c.moveTo(0,line)
+      c.lineTo(w,line)
+      c.stroke()
+      c.fillStyle='#09131fef'
+      c.fillRect(w-102,line-15,102,15)
+      c.fillStyle='#ffaf97'
+      c.textAlign='right'
+      c.fillText(props.threshold+'V 高电平门槛',w-3,line-7)
+      c.restore()
+    }
     if(cursor!==undefined){
       const value=read(s,offset+cursor*span,duration,sampleStep)
       if(value!==undefined){
@@ -279,16 +353,22 @@ export function Oscilloscope(live:ScopeProps) {
   const [freeze,setFreeze]=useState<ScopeProps>()
   const props=freeze??live
   const {channels,duration,unit,title,info,linked,syncPhase=linked,sampleStep}=props
-  const signals=useMemo(()=>channels.map(measure),[channels])
+  const measured=useMemo(()=>channels.map(measure),[channels])
   const [local,setLocal]=useState(()=>channels.filter(s=>s.enabled!==false).map(s=>s.label))
   const active=linked?probes.active:local
   const choose=linked?probes.choose:setLocal
   const [stacked,setStacked]=useState(true)
-  const [settings,set]=useState(()=>setup(signals,duration,unit))
+  const [settings,set]=useState(()=>setup(measured,duration,unit))
+  // Keep at least ~5 pixels per switching cycle on a phone. The trace,
+  // peak badge and both cursor readouts must all use the same sampler.
+  const averaged=settings.time*10>Math.min(50*duration,5000)
+  const signals=averaged?measured.map(s=>s.averageAt?
+    {...s,sampleAt:s.averageAt,caption:s.label+' · 工频基波'}:s):measured
   const [rippleScale,saveRippleScale]=useState<Scale>()
   const [cursor,setCursor]=useState<number>()
   const drag=useRef<{x:number,y:number,offset:number,scroll:number}|undefined>(undefined)
   const tracks=signals.filter(s=>active.includes(s.label))
+  tracks.sort((a,b)=>Number(!!b.sampleAt)-Number(!!a.sampleAt))
   const focus=tracks.find(s=>s.label===active[0])??tracks[0]??signals[0]
   const {time,offset,scales}=settings
   const bulk=tracks.find(s=>s.label==='Vbulk')
@@ -299,21 +379,45 @@ export function Oscilloscope(live:ScopeProps) {
     set({...settings,scales:{...scales,Vbulk:next}})
   }
   const span=10*time
-  const div=scales[focus.label].div
-  const ref=usePlot((ctx,w,h)=>drawScope(ctx,w,h,props,tracks,settings,stacked,focus,cursor))
+  const vin=signals.find(s=>s.label==='Vin'&&s.sampleAt)
+  // Keep a separate fixed vertical range for the local slope near the trigger.
+  const micro=vin?.sampleAt && span<=25 && Math.abs(offset)<=25
+  const [microDiv,setMicroDiv]=useState(0.5)
+  const [rippleDiv,setRippleDiv]=useState<number>()
+  const display=micro?{...settings,scales:{...scales,Vin:{
+    div:microDiv,base:vin.sampleAt!(offset+span/2),bipolar:true
+  }}}:settings
+  const iin=signals.find(s=>s.label==='Iin'&&s.averageAt)
+  // Interleaving may leave only a fraction of an amp on a large DC bias.
+  // Magnify the local ripple without changing the full-line range.
+  if(micro&&iin?.sampleAt){
+    const local=Array.from({length:129},(_,k)=>iin.sampleAt!(offset+span*k/128))
+    const min=Math.min(...local),max=Math.max(...local)
+    display.scales.Iin={base:(min+max)/2,bipolar:true,div:rippleDiv??ceiling(Math.max(0.001,(max-min)/6))}
+  }
+  const div=display.scales[focus.label].div
+  const ref=usePlot((ctx,w,h)=>drawScope(ctx,w,h,props,tracks,display,stacked,focus,cursor))
 
   function position(x:number){
     const rect=ref.current!.getBoundingClientRect()
     return clamp((x-rect.left-left)/(rect.width-left-right),0,1)
   }
   function zoom(vertical:boolean,change:(v:number)=>number,anchor:number,target=focus){
+    if(vertical&&micro&&target===vin){
+      setMicroDiv(prev=>clamp(change(prev),1e-8,5e6))
+      return
+    }
+    if(vertical&&micro&&target===iin){
+      setRippleDiv(prev=>clamp(change(prev??display.scales.Iin.div),1e-8,5e6))
+      return
+    }
     set(prev=>{
       if(vertical){
         const scale=prev.scales[target.label]
         const div=clamp(change(scale.div),1e-8,5e6)
         return {...prev,scales:{...prev.scales,[target.label]:{...scale,div}}}
       }
-      const next=clamp(change(prev.time),ceiling(duration/10000),ceiling(duration*(sampleStep?0.1:2)))
+      const next=clamp(change(prev.time),ceiling(duration/10000),vin?10000:ceiling(duration*(sampleStep?0.1:2)))
       const start=prev.offset+10*anchor*(prev.time-next)
       return {...prev,time:next,offset:sampleStep?clamp(start,0,Math.max(0,duration-10*next)):start}
     })
@@ -413,7 +517,7 @@ export function Oscilloscope(live:ScopeProps) {
         title={zeroBulk?'恢复 Vbulk 直流基准，放大纹波':'去掉 Vbulk 直流基准，从 0V 显示绝对电压'}
         onClick={()=>toggleReference(bulk)}>{zeroBulk?'0V 基准':'去基准'}</button>}
       <button onClick={()=>setStacked(!stacked)} title={stacked?'切换到叠加模式':'切换到分轨模式'}>{stacked?'叠加':'分轨'}</button>
-      <button onClick={()=>set(setup(signals,duration,unit,true,zeroBulk))}>AUTO</button>
+      <button onClick={()=>{setMicroDiv(0.5);setRippleDiv(undefined);set(setup(signals,duration,unit,true,zeroBulk))}}>AUTO</button>
       <button className="acquire" aria-pressed={!freeze} title={freeze?'恢复采集':'冻结波形'}
         onClick={()=>setFreeze(freeze?undefined:live)}>{freeze?'STOP':'RUN'}</button>
     </div>
@@ -429,9 +533,9 @@ export function Oscilloscope(live:ScopeProps) {
       </select>
       {signals.map(s=>{
         const selected=s===focus,visible=tracks.includes(s)
-        const reference=referenceLabel(s,scales[s.label])
+        const reference=referenceLabel(s,display.scales[s.label])
         return <button key={s.label} style={{color:s.color}} aria-pressed={visible}
-          data-channel={s.label} data-focus={selected} title={s.id+' '+s.label+reference+' · RMS '+fmt(s.rms)+s.unit+' · 滚轮调纵轴 · 点击选中，再点隐藏'}
+          data-channel={s.label} data-focus={selected} title={channelName(s.label)+reference+' · RMS '+fmt(s.rms)+s.unit+' · 滚轮调纵轴 · 点击选中，再点隐藏'}
           onClick={()=>{
             const rest=active.filter(x=>x!==s.label)
             choose(selected&&tracks.length>1?rest:[s.label,...rest])
@@ -461,6 +565,18 @@ export function Oscilloscope(live:ScopeProps) {
         </div>}
       </div>
     </div>
-    <footer className="scope-hint">滚轮: 波形区调横轴 · 左侧刻度区调纵轴</footer>
+    {vin?<footer className="scope-hint line-hint">{vin.caption} · {micro?'短窗放大微斜率':'工频连续采样'} ·
+      <button onClick={()=>{
+        const pair=signals.filter(s=>s.label==='Vin'||s.label==='Iin')
+        choose(pair.map(s=>s.label))
+        const ranges={...scales}
+        for(const s of pair)ranges[s.label]=channelScale(s,{auto:true})
+        set({...settings,time:2000,offset:0,scales:ranges})
+      }}>2ms/div 看正弦</button>
+    </footer>:signals.some(s=>s.stepped)?<footer className="scope-hint line-hint">
+      <button onClick={()=>{choose(['Van']);set({...settings,time:0.01,offset:duration/8})}}>正半周 PWM</button> ·
+      <button onClick={()=>{choose(['Van']);set({...settings,time:0.01,offset:5*duration/8})}}>负半周 PWM</button> ·
+      <button onClick={()=>{choose(labels);set(setup(signals,duration,unit))}}>完整工频</button>
+    </footer>:<footer className="scope-hint">滚轮: 波形区调横轴 · 左侧刻度区调纵轴</footer>}
   </article>
 }

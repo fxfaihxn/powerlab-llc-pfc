@@ -5,7 +5,7 @@ import { PcbSchematic } from '../components/PcbSchematic'
 import { Oscilloscope } from '../components/Oscilloscope'
 import { GainCurveChart } from '../components/GainCurveChart'
 
-export function llcLab({state,level,update,reset,cause}:LabProps) {
+export function llcLab({state,update,reset,cause}:LabProps) {
   const {llc}=state
   const op=simulateLlc(llc)
   const full=llc.topology==='full-bridge'
@@ -21,7 +21,7 @@ export function llcLab({state,level,update,reset,cause}:LabProps) {
   const compare=(p:typeof halfOp)=>(p.iPeak/Math.SQRT2).toFixed(2)+' A / '+p.loss.toFixed(1)+' W'
   return {
     canvas:<Monitor initial={['Vgs(Q1)','Vds(Q1)','Ir']} period={4000*100/llc.fswKhz}
-      pcb={<PcbSchematic key={llc.topology} lab="llc" state={state} op={op} level={level}
+      pcb={<PcbSchematic key={llc.topology} lab="llc" state={state} op={op}
         title={'LLC '+(full?'全桥':'半桥')+'谐振变换器'}
         action={<Toggle labels={['半桥 LLC','全桥 LLC']} selected={+full}
           change={i=>adjust({topology:i?'full-bridge':'half-bridge'})}/>}/>}
@@ -58,7 +58,7 @@ export function llcLab({state,level,update,reset,cause}:LabProps) {
         <div className="comparison"><span>半桥 {compare(halfOp)}</span><span>全桥 {compare(fullOp)}</span></div>
         <small>同匝比、同负载 · 谐振电流 RMS / 估算损耗</small>
       </Telemetry>
-      <Theory level={level} title="基波等效分析 · FHA"
+      <Theory title="基波等效分析 · FHA"
         math="M=\frac{1}{\sqrt{[1+\frac{1}{k}(1-f_n^{-2})]^2+Q^2(f_n-f_n^{-1})^2}}"
         detail={<>次级按 2 mΩ 同步整流通路估算损耗。按 <TermTip id="FHA"/>，<TermTip id="fn"/> = fs / fr，<TermTip id="Q"/> = √(Lr / Cr) / Rac，<TermTip id="k"/> = Lm / Lr。{op.phaseDeg<=0?'电流超前，换流方向错误。':'电流滞后，还要校核换流电荷。'}要达到 <TermTip id="ZVS"/>，换流电流乘以死区时间应至少为 2 × <TermTip id="Coss"/> × Vin。当前需 {required.toFixed(2)} A。</>}
         description={<><TermTip id="LLC"/> 把直流变成高频交流，经变压器隔离后再整流。调节频率就能改变输出电压。</>}

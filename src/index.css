@@ -512,6 +512,59 @@ aside { padding-bottom:calc(64px + env(safe-area-inset-bottom)); scroll-padding-
 .scope-channels button { cursor:ns-resize }
 .scope-dial b { padding-left:5px }
 .scope .scope-hint { font:11px/18px var(--font-sans); color:#95b3cb; margin:0; background:#101f30 }
+.scope .line-hint { display:block; flex:none }
+.line-hint button { min-height:20px; color:var(--cyan); padding-inline:4px }
+.topology { margin:8px auto 0; flex:none; font-size:13px; background:#0b1826 }
+.topology button { white-space:nowrap; padding:5px 22px }
+.rectifier .pcb-foot:has(.steps) { justify-content:center }
+.rectifier .steps button { min-width:56px }
+.rectifier .steps button:focus-visible { outline:2px solid var(--cyan) }
+.screen:has(.steps) + aside .presets button { white-space:normal; line-height:1.35 }
+.screen:has(.steps) + aside dd { font-size:clamp(15px,1.35vw,21px) }
+.topology + main { height:calc(100dvh - var(--bar) - 48px); min-height:0 }
+.rectifier .idle { color:#60748a; opacity:.74; stroke-dasharray:6 5 }
+.drawing .power-wire { stroke-linejoin:round; stroke-linecap:round }
+.drawing .power-wire.feeding { color:#58efff }
+.drawing .power-wire.returning { color:#ffcc64 }
+.drawing .power-wire:not(.idle) { stroke:currentColor; stroke-width:3.2; filter:drop-shadow(0 0 3px currentColor) }
+.drawing .power-wire.returning .arrow { fill:#fff1bc; stroke:#7e5419 }
+.drawing .power-wire.feeding .arrow { fill:#d5ffff }
+.drawing .fet-live { filter:drop-shadow(0 0 4px #24f194) }
+.rectifier [data-diode].idle { stroke-dasharray:none }
+.rectifier .drawing [data-device] text { font-weight:650 }
+.rectifier .drawing [data-device] text,.rectifier .drawing text.on,.rectifier .drawing text.off { font-size:24px }
+.rectifier .drawing text.off { fill:#93a7bd }
+.rectifier .drawing .on,.rectifier .drawing .off { font-size:21px }
+.rectifier .drawing svg { stroke-width:2.6 }
+.rectifier .drawing text { paint-order:stroke; stroke:#0a1727; stroke-width:3px }
+.rectifier .idle text { fill:#97aabe }
+.rectifier .drawing>svg { inset:25px 0 33px; height:calc(100% - 58px) }
+.rectifier .drawing text { font-size:21px }
+.rectifier .pcb-foot { display:flex; width:auto }
+.rectifier .pcb-foot .switches:has(button:nth-child(3)) { width:auto }
+.rectifier .switches button { white-space:nowrap }
+.rectifier .microscope input { min-width:0 }
+.sector-picker { display:flex; justify-content:center; background:#0f1e2d; gap:3px; padding:3px }
+.sector-picker button { flex:1; max-width:90px; border-radius:5px; font-size:12px; min-height:27px; color:#b9cddd }
+.sector-picker [aria-pressed=true] { background:#154b5b; color:#8bffff; box-shadow:inset 0 0 0 1px #42828e }
+.screen:has(.rectifier) + aside .presets { grid-template-columns:repeat(2,minmax(0,1fr)); grid-auto-flow:row }
+@media(min-width:1024px){
+  .topology + main { min-height:730px; padding-top:9px }
+  .screen:has(.rectifier) { grid-template-rows:minmax(0,52fr) minmax(0,48fr) }
+}
+@media(max-width:1023px){
+  .topology { margin-top:4px; padding:2px }
+  .topology button { min-height:30px; padding:3px clamp(8px,3vw,18px) }
+  .topology:has(button:nth-child(4)) {
+    width:min(96%,540px); display:grid; grid-template-columns:repeat(2,1fr); border-radius:16px
+  }
+  .topology:has(button:nth-child(4)) button { padding-inline:2px }
+  .topology + main { height:auto }
+  .bar nav button { padding-inline:clamp(2px,1.2vw,8px); font-size:clamp(11px,3.35vw,15px) }
+  .rectifier .drawing>svg { inset:28px 0 42px; height:calc(100% - 70px) }
+  .rectifier .drawing text { font-size:24px }
+  .rectifier .pcb-foot .switches button { padding-inline:5px }
+}
 .theory h3 { font-size:13px; color:#def3ff; font-weight:600; margin-bottom:3px }
 .theory p { line-height:1.7 }
 .current-stage { color:#78f8ca; background:#0a282c; border-left:2px solid #3ceeb3; padding:5px 8px; margin:5px 0; font:12px/1.5 var(--font-mono) }
@@ -541,6 +594,59 @@ main.dictionary { display:flex; flex-direction:column; min-height:0; gap:16px; p
 .entry[data-group="1"] { --accent:#ffcb76 }
 .entry[data-group="2"] { --accent:#65eabb }
 .entry[data-group="3"] { --accent:#bbadff }
+.entry[data-group="4"] { --accent:#ffab85 }
+.screen:has(.bus-panel) + aside .presets button { white-space:normal }
+.bus-panel { height:100%; display:flex; flex-direction:column; gap:7px; padding:10px 14px; background:linear-gradient(120deg,#122536,#0a1421) }
+.bus-panel h2 b { margin-left:auto; font:12px var(--font-mono) }
+.bus-message { display:flex; align-items:center; justify-content:space-between; gap:4px; font-size:12px }
+.bus-message span,.bus-message strong { background:#153349; border:1px solid #2d536d; border-radius:9px 9px 9px 2px; padding:4px 8px }
+.bus-message strong { border-radius:9px 9px 2px; white-space:nowrap }
+.bus-panel .packet { filter:drop-shadow(0 0 5px #71ffff) }
+.bus-group { margin-top:10px; padding:10px; border:1px solid #2d485c; background:#0d1b29; border-radius:9px }
+.bus-group h3 { font-size:14px; color:#84eaf9; font-weight:600 }
+.bus-group p { margin:5px 0; font-size:12px; line-height:1.6 }
+.bus-group>.switches { margin-top:6px }
+.bus-group .bus-options .switches { flex:auto }
+.bus-group .switches button { min-width:0 }
+.bus-group .command { margin-top:6px }
+.screen:has(.bus-panel) + aside dd { font-size:clamp(14px,1.4vw,19px) }
+.bus-diagram { flex:1; width:100%; min-height:0; stroke:#6acee1; stroke-width:3; fill:none; stroke-linejoin:round }
+.bus-diagram text { font:600 21px var(--font-mono); text-anchor:middle; fill:#e0f6ff; stroke:none }
+.bus-diagram .bus-value { fill:var(--gold) }
+.bus-diagram .copper,.bus-diagram .gold { stroke:var(--cyan); filter:drop-shadow(0 0 4px #42caff99) }
+.bus-diagram .gold { stroke:var(--gold); filter:drop-shadow(0 0 4px #ffbc5099) }
+.frame-strip { display:grid; grid-template-columns:repeat(auto-fit,minmax(53px,1fr)); gap:4px }
+.frame-strip button { --ink:#78e7fc; font:11px/1.45 var(--font-mono); letter-spacing:-.04em; padding:4px 0;
+  background:color-mix(in srgb,var(--ink) 10%,#091525); border:1px solid #325067; border-top:2px solid var(--ink); border-radius:5px; color:var(--ink) }
+.frame-strip [data-kind=data] { --ink:#6bffc5 }
+.frame-strip [data-kind=ack] { --ink:#ffca69 }
+.frame-strip button[aria-pressed=true],.frame-strip button:hover { border-color:var(--ink); background:var(--ink); color:#081a25 }
+.frame-strip strong { display:block }
+.bus-panel p { font-size:12px; min-height:3em }
+.bus-panel p b { color:var(--cyan) }
+.bus-options { display:flex; gap:6px; flex-wrap:wrap; margin-top:7px }
+.bus-options button,.screen:has(.bus-panel) + aside .switches button { flex:auto; font-size:12px; padding:6px 4px }
+.command { display:grid; gap:4px; color:#bfd0e0; font-size:13px; margin-top:10px }
+.command select { color:#c7f3ff; background:#0f1f31; padding:8px; border-radius:6px; border:1px solid #375873; width:100% }
+.theory section { min-width:0 }
+.theory section p+p { margin-top:5px }
+@media(max-width:1023px){
+  .bar .brand { grid-column:1/-1 }
+  .screen:has(.monitor.selected .bus-panel) { height:clamp(380px,48dvh,460px) }
+  .bus-message { font-size:11px }
+  .bus-message span,.bus-message strong { padding:3px 6px }
+  .bus-group { padding:8px }
+  .bar .brand .install-app { margin-left:auto }
+  .bus-panel { padding:7px 9px; gap:5px }
+  .bus-panel h2 b { font-size:11px }
+  .frame-strip { grid-template-columns:repeat(6,minmax(0,1fr)); gap:3px }
+  .frame-strip button { font-size:10px; padding:2px 0 }
+  .bus-diagram text { font-size:21px }
+  .bus-panel p { font-size:11px }
+}
+@media(orientation:landscape) and (max-height:490px) and (max-width:1023px){
+  .bar .brand { grid-column:1 }
+}
 .entry small { color:var(--accent); font-size:12px; margin-bottom:12px }
 .entry h2 { flex-wrap:wrap; font-size:17px }
 .entry b { font:650 20px var(--font-mono); color:var(--accent) }

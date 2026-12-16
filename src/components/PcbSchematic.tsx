@@ -1,9 +1,9 @@
+import {Conductor,Mosfet,useCircuitClock} from './PowerSymbols'
 import {ReportStage} from './LayoutShell'
-import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
+import { createContext, useContext, useEffect, useLayoutEffect, useState, type ReactNode } from 'react'
 import { CircuitBoard, Pause, Play, X } from 'lucide-react'
 import { Formula } from './Formula'
-import type { Level } from './LayoutShell'
-import {usePhase,useProbes} from './Microscope'
+import {SpeedButton,usePhase,useProbes} from './Microscope'
 import { getLlcPhaseState,type simulateLlc } from '../engine/llc'
 import { getPfcPhaseState,type simulatePfc } from '../engine/pfc'
 import type { simulateCascade } from '../engine/cascade'
@@ -12,7 +12,7 @@ import type { LabState } from '../engine/missions'
 type Model = {lab:'llc', op:ReturnType<typeof simulateLlc>} |
   {lab:'pfc', half:1|-1, setHalf:(half:1|-1)=>void, op:ReturnType<typeof simulatePfc>} |
   {lab:'cascade', op:ReturnType<typeof simulateCascade>}
-type Props = Model & {state:LabState, level:Level, title:string, action?:ReactNode}
+type Props = Model & {state:LabState, title:string, action?:ReactNode}
 
 const tips = {
   Lr:['谐振电感 Lr','像飞轮一样存储能量，限制电流变化。','f_r=1/(2\\pi\\sqrt{L_rC_r})'],
@@ -38,33 +38,9 @@ function Hit({x,y,id,open,w=104,h=100}:{x:number,y:number,id:Part,open:Open,w?:n
 
 type CircuitState={amps:Record<string,number>,gates:boolean[],energy:number,level:number,description:string}
 const Circuit=createContext<CircuitState>(null!)
-// Each continuous conductor gets its own arrows. SVG time is paused with
-// the microscope, so pausing never removes the instantaneous direction.
-function Conductor({d,current}:{d:string,current:number}){
-  const line=useRef<SVGPathElement>(null)
-  const [length,setLength]=useState(0)
-  useLayoutEffect(()=>{setLength(line.current!.getTotalLength())},[d])
-  const count=length<52?0:Math.max(1,Math.round(length/135))
-  const {slow}=usePhase()
-  const duration=length/(slow?100:200)
-  return <>
-    <path ref={line} d={d}/>
-    {!!current&&length>=38&&length<52&&<path className="arrow" d="M-5 -4L5 0L-5 4L-2 0Z">
-      <animateMotion path={d} rotate={current>0?'auto':'auto-reverse'} keyPoints="0.5;0.5" keyTimes="0;1" calcMode="linear" dur="1s" repeatCount="indefinite"/>
-    </path>}
-    {!!current&&Array.from({length:count},(_,i)=>
-      <path key={i} className="arrow" d="M-6 -5L6 0L-6 5L-3 0Z">
-        <animateMotion path={d} rotate={current>0?'auto':'auto-reverse'}
-          keyPoints={current>0?'0;1':'1;0'} keyTimes="0;1" calcMode="linear"
-          dur={duration+'s'} begin={-duration*(i+0.5)/count+'s'} repeatCount="indefinite"/>
-      </path>)}
-  </>
-}
 function Wire({d,flow,gold=false}:{d:string,flow:string,gold?:boolean}){
   const current=useContext(Circuit).amps[flow]??0
-  return <g data-flow={flow} data-amps={current} className={!current?'idle':gold?'gold':'copper'}>
-    {d.split(/(?=M)/).map(segment=><Conductor key={segment} d={segment} current={current}/>)}
-  </g>
+  return <>{d.split(/(?=M)/).map(segment=><Conductor key={segment} d={segment} current={current} flow={flow} gold={gold}/>)}</>
 }
 function Meter({x,y,bulk=false}:{x:number,y:number,bulk?:boolean}){
   const {energy,level,amps}=useContext(Circuit)
@@ -228,10 +204,10 @@ function FrontEnd({open,passive,totem}:{open:Open,passive:boolean,totem:boolean}
       </>:<>
         <Wire d={'M222 80V65H365'+coil+'H490'} flow="ind" gold/>
         <Wire d="M490 65H580M601 65H708" flow="out"/>
-        <Wire d="M490 65V144H470V190H490V266" flow="sw"/>
+        <Wire d="M490 65V131M490 203V266" flow="sw"/>
         <Node x={490} y={65}/><Node x={490} y={266}/>
-        <path className={gates[0]?"gate":"idle"} d="M462 145V189M462 167H435"/>
-        <text x="405" y="37">L</text><text className={gates[0]?"on":"off"} x="562" y="177">Q1 {gates[0]?"ON":"OFF"}</text>
+        <Mosfet x={490} y={167} name="Q1" on={gates[0]} current={amps.sw}/>
+        <text x="405" y="37">L</text>
         <Diode x={590} y={65} flow="out"/><text x="590" y="37">D5</text>
         <Hit x={405} y={65} id="L" open={open} w={100}/>
         <Hit x={489} y={167} id="Q" open={open}/><Hit x={590} y={65} id="D" open={open}/>
@@ -240,7 +216,7 @@ function FrontEnd({open,passive,totem}:{open:Open,passive:boolean,totem:boolean}
     <TP x={738} y={0} label="Vbulk" node={[708,totem?46:65]}/>
     {passive?<><TP x={78} y={22} label="Vin" node={[55,106]}/><TP x={244} y={10} label="Iin" node={[283,65]}/></>:<>
       <TP x={totem?89:315} y={totem?7:3} label="IL" node={totem?[123,86]:[332,65]}/>
-      <TP x={totem?172:403} y={totem?220:215} node={totem?[305,217]:[435,167]} label={totem?'Vgs(Ql)':'Vgs(Q1)'}/>
+      <TP x={totem?172:403} y={totem?220:215} node={totem?[305,217]:[448,167]} label={totem?'Vgs(Ql)':'Vgs(Q1)'}/>
       <TP x={totem?175:579} y={totem?168:115} node={totem?[277,160]:[490,65]} label={totem?'Vds(Ql)':'Vds(Q1)'}/>
       <Meter x={totem?223:426} y={totem?121:105}/>
     </>}
@@ -324,13 +300,13 @@ function currents(model:Props,t:number):CircuitState{
 }
 
 export function PcbSchematic(props:Props) {
-  const {state,lab,level,title}=props
+  const {state,lab,title}=props
   const [part,open]=useState<Part>()
-  const {phase,playing,play,slow,setSlow,seek}=usePhase()
+  const {phase,playing,play,seek}=usePhase()
   const circuit=currents(props,phase)
   const report=useContext(ReportStage)
   useLayoutEffect(()=>report(circuit.description),[report,circuit.description])
-  const svg=useRef<SVGSVGElement>(null)
+  const svg=useCircuitClock(playing)
   const half=props.lab==='pfc'&&state.pfc.mode!=='rectifier'?props.half:phase%1<0.5?1:-1
   const bad=props.lab==='llc'?props.op.phaseDeg<=0:props.lab==='pfc'&&props.op.pf<0.9
   const full=state.llc.topology==='full-bridge'
@@ -345,11 +321,6 @@ export function PcbSchematic(props:Props) {
     window.addEventListener('keydown',dismiss)
     return ()=>window.removeEventListener('keydown',dismiss)
   },[part])
-  useLayoutEffect(()=>{
-    const drawing=svg.current!
-    if(playing)drawing.unpauseAnimations()
-    else drawing.pauseAnimations()
-  },[playing])
   function selectHalf(next:1|-1){
     if(props.lab!=='pfc')return
     props.setHalf(next)
@@ -378,7 +349,7 @@ export function PcbSchematic(props:Props) {
         <div className="part-info" role="dialog" aria-label={tips[part][0]}>
           <h2>{tips[part][0]}<button className="ml-auto icon" aria-label="关闭说明" onClick={()=>open(undefined)}><X/></button></h2>
           <p>{tips[part][1]}</p>
-          {level==='advanced'&&<Formula math={tips[part][2]} block/>}
+          <Formula math={tips[part][2]} block/>
         </div>
       </div>}
     </div>
@@ -388,7 +359,7 @@ export function PcbSchematic(props:Props) {
           {h===1?'正半周(+)':'负半周(-)'}</button>)}
       </div>:<strong>{lab==='cascade'?'瞬态回放':'时间显微镜'}</strong>}
       <button className="icon" onClick={()=>play(!playing)} aria-label={playing?'暂停动画':'播放动画'}>{playing?<Pause/>:<Play/>}</button>
-      <button className="icon" onClick={()=>setSlow(!slow)} aria-label="切换速度">{slow?'慢':'中'}</button>
+      <SpeedButton/>
       <input type="range" aria-label={lab==='cascade'?'回放时间 ms':'相位游标'} min="0" max={total} step={lab==='cascade'?0.25:0.1} value={phase*total}
         style={{'--fill':phase*100+'%'} as React.CSSProperties}
         onPointerDown={()=>play(false)} onChange={e=>seek(e.target.valueAsNumber/total)}/>

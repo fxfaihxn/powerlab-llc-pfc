@@ -4,7 +4,7 @@ import { Monitor, Slider, Telemetry, Theory, Toggle, Tuning, type LabProps } fro
 import { PcbSchematic } from '../components/PcbSchematic'
 import { Oscilloscope } from '../components/Oscilloscope'
 
-export function cascadeLab({state,level,update,reset,cause}:LabProps){
+export function cascadeLab({state,update,reset,cause}:LabProps){
   const {pfc,sagVacRms,loadFactor}=state
   const op=simulateCascade(state)
   const w=op.waveforms
@@ -17,7 +17,7 @@ export function cascadeLab({state,level,update,reset,cause}:LabProps){
   const base=Math.round(100*defaultCascade.llc.rLoadOhm/state.llc.rLoadOhm)
   return {
     canvas:<Monitor initial={['Vbulk','Vac']} period={6000} scopeName="母线稳压" label="调频补偿"
-      pcb={<PcbSchematic state={state} op={op} lab="cascade" level={level} title="两级串联 · AC / DC"
+      pcb={<PcbSchematic state={state} op={op} lab="cascade" title="两级串联 · AC / DC"
         action={<Toggle labels={['Boost CCM','图腾柱']} selected={+(pfc.mode==='totem-pole')}
           change={i=>update({pfc:{...pfc,mode:i?'totem-pole':'boost-ccm'}})}/>}/>}
       scope={<Oscilloscope linked title="母线稳压" info="V · 200 ms" duration={op.durationMs} sampleStep={op.sampleMs} unit="ms" events={events} channels={[
@@ -49,7 +49,7 @@ export function cascadeLab({state,level,update,reset,cause}:LabProps){
         <div className="comparison"><span>PFC {pfcLoss.toFixed(1)} W · {ratio.toFixed(0)}%</span>
           <span>LLC {op.losses.llc.toFixed(1)} W · {(100-ratio).toFixed(0)}%</span></div>
       </Telemetry>
-      <Theory level={level} title="能量平衡与级联效率" math="\eta=\eta_{PFC}\eta_{LLC},\quad E_{bus}=\frac12 CV_{bus}^2"
+      <Theory title="能量平衡与级联效率" math="\eta=\eta_{PFC}\eta_{LLC},\quad E_{bus}=\frac12 CV_{bus}^2"
         description={<><TermTip id="PFC"/> 从电网取电，<TermTip id="LLC"/> 把母线电压变成负载需要的 {state.targetVout} V。中间的大电容负责缓冲。</>}
         cycle={<>每个工频周期，输入功率有两次起伏。送来的能量多就充电，少就放电。后级跟着 <TermTip id="Vbulk"/> 的变化调频稳压。</>}
         tip={<>先单独试电网跌落，再试负载突增。看母线最低点和输出恢复过程，只看末段 <TermTip id="η"/> 会漏掉短时波动。</>}

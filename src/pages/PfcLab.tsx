@@ -2,6 +2,7 @@ import {TermTip} from '../components/TermTip'
 import { useLayoutEffect, useRef } from 'react'
 import { useProbes } from '../components/Microscope'
 import { defaultPfc, simulatePfc, type PfcInput, type PfcMode } from '../engine/pfc'
+import { pfcInputPair } from './pfcSampling'
 import { Monitor, Slider, Telemetry, Theory, Toggle, Tuning, type LabProps } from '../components/LabControls'
 import { PcbSchematic } from '../components/PcbSchematic'
 import { Oscilloscope, type Channel } from '../components/Oscilloscope'
@@ -34,7 +35,7 @@ function SyncPfcChannels({mode}:{mode:PfcMode}){
   return null
 }
 
-export function pfcLab({state,level,update,reset,cause,half,setHalf}:LabProps){
+export function pfcLab({state,update,reset,cause,half,setHalf}:LabProps){
   const {pfc}=state
   const op=simulatePfc(pfc,half)
   const index=modes.indexOf(pfc.mode)
@@ -49,7 +50,7 @@ export function pfcLab({state,level,update,reset,cause,half,setHalf}:LabProps){
     canvas:<Monitor scopeName={index?'开关周期':'整流脉冲'} label="工频波形"
       period={index?Math.max(1800,Math.min(9000,400000/op.ref.fswKhz)):6000}
       initial={index===3?['Vgs(Ql)','Vds(Ql)','IL']:index?['Vgs(Q1)','Vds(Q1)','IL']:['Vbulk','Iin']}
-      pcb={<PcbSchematic state={state} op={op} lab="pfc" half={half} setHalf={setHalf} level={level} title={titles[index]}
+      pcb={<PcbSchematic state={state} op={op} lab="pfc" half={half} setHalf={setHalf} title={titles[index]}
         action={<Toggle labels={['无 PFC','Boost CCM','Boost CrM','图腾柱']} selected={index} change={i=>adjust({mode:modes[i]})}/>}/>}
       scope={<><SyncPfcChannels mode={pfc.mode}/><Oscilloscope key={pfc.mode} linked title={index?'开关周期':'整流脉冲'} duration={index?s.at(-1)!.timeUs:duration}
         unit={index?'μs':'ms'} info={index?op.ref.fswKhz.toFixed(1)+' kHz · 工频 '+(half===1?'45°':'225°'):'无 PFC'}
@@ -67,8 +68,7 @@ export function pfcLab({state,level,update,reset,cause,half,setHalf}:LabProps){
             {label:'IQ',unit:'A',data:s.map(x=>x.iSwitch)},
             {label:'ID',unit:'A',data:s.map(x=>x.iRectifier)}]:[]),
           {label:'Vbulk',unit:'V',center:true,reference:index?pfc.vBusTarget:(op.minBus+op.maxBus)/2,data:s.map(x=>x.vBulk)},
-          {label:'Vin',unit:'V',data:s.map(x=>x.vIn)},
-          {label:'Iin',unit:'A',data:s.map(x=>x.iIn)},
+          ...pfcInputPair(pfc,op,half),
         ]}/></>}
       chart={<Oscilloscope key={index===0?'passive':'active'} syncPhase={!index} events={index?[[duration*(half===1?1:5)/8,half===1?'45°':'225°']]:[]} title="工频波形" duration={duration} unit="ms" info={pfc.freqLine+' Hz · PF '+op.pf.toFixed(3)}
         channels={[
@@ -100,7 +100,7 @@ export function pfcLab({state,level,update,reset,cause,half,setHalf}:LabProps){
         <p>{baseline?'基准方案 · 传统桥式 Boost PFC 参考工况':
           index?'较桥式 Boost CCM '+(delta>=0?'节省 ':'增加 ')+Math.abs(delta).toFixed(2)+' W · 效率差 '+(op.efficiency-reference.efficiency).toFixed(2)+' 个百分点':'未升压 · 母线峰值 '+op.maxBus.toFixed(1)+' V'}</p>
       </Telemetry>
-      <Theory level={level} title="功率因数与谐波"
+      <Theory title="功率因数与谐波"
         math="PF=\frac{P_{in}}{V_{rms} I_{rms}},\quad THD=\frac{\sqrt{\sum_{n\ge2} I_n^2}}{I_1}"
         detail={<>{['电容只在输入峰值附近充电，电流尖峰抬高 RMS。','CCM 指令下轻载可能进入断续模式，观察 IL 下包络。','CrM 每周期电流回到零，开关频率随工频相位改变。','省去整流桥两只二极管的导通压降，低压大电流时收益更高。'][index]} 比较 <TermTip id="THD"/> 时使用同一工频周期，I₁ 为基波有效值。{index!==0&&<>升压目标需超过交流峰值 {(pfc.vacRms*Math.SQRT2).toFixed(1)} V，低线满载还要校核峰值电流。</>}</>}
         description={index?<><TermTip id="PFC"/> 让输入电流跟着电网电压起伏，同时把 <TermTip id="Vbulk"/> 稳在目标附近。</>:<>整流桥把交流变成单向脉冲，电容靠储存的能量维持 <TermTip id="Vbulk"/>。</>}

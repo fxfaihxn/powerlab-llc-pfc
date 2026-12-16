@@ -19,6 +19,11 @@ export const busCapF = 0.001
 const count = 2048
 const diodeDrop = 1.2
 
+// Switching captures use microseconds relative to the selected line angle.
+export function sampleVin(vacRms:number, freqLine:50|60, half:1|-1, timeUs:number) {
+  return half*Math.SQRT2*vacRms*Math.sin(Math.PI/4 + tau*freqLine*timeUs*1e-6)
+}
+
 export function validatePfc(p: PfcInput) {
   range('vacRms', p.vacRms, 85, 265)
   range('vBusTarget', p.vBusTarget, 380, 420)
@@ -142,6 +147,7 @@ export function simulatePfc(p: PfcInput, switchingHalf:1|-1=1) {
   const cycleState = {ref, waveforms, minBus, maxBus, iPeak}
   const switching = samples(passive ? count : 200, t => ({
     ...getPfcPhaseState(p, cycleState, t, passive ? (t>=0.5&&t<1?-1:1) : switchingHalf),
+    ...(!passive && {vIn:sampleVin(p.vacRms,p.freqLine,switchingHalf,1000*t/ref.fswKhz)}),
     timeUs: passive ? 1e6*t/p.freqLine : 1000*t/ref.fswKhz,
   }))
   const fundamental2 = 2 * (sin ** 2 + cos ** 2)

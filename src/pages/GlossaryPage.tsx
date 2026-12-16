@@ -1,6 +1,6 @@
 import {useState} from 'react'
 import {BookOpen,Search} from 'lucide-react'
-import {categories,searchTerms,type Category} from '../data/glossary'
+import {allCategories as categories,searchTerms,type Category} from '../data/glossary'
 import {Formula} from '../components/Formula'
 
 export function GlossaryPage({initial}:{initial:string}){
@@ -10,7 +10,7 @@ export function GlossaryPage({initial}:{initial:string}){
   return <>
     <div className="lookup">
       <h1><BookOpen/>术语词典 <small>{terms.length} 个词条</small></h1>
-      <label><Search/><input type="search" aria-label="搜索术语" placeholder="搜索符号、中文或英文，如 Id、漏极、ZVS"
+      <label><Search/><input type="search" aria-label="搜索术语" placeholder="搜索 IQ、DAB、CAN 或 PMBus"
         value={query} onChange={e=>setQuery(e.target.value)}/></label>
       <div className="filters" role="group" aria-label="术语分类">
         {[undefined,...categories].map(item=><button key={item??'all'} aria-pressed={item===category}
