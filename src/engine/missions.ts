@@ -64,7 +64,7 @@ export const missions: readonly Mission[] = [
     id: 'drift', module: 'llc', title: '排查轻载频率上飘',
     beginner: '保持轻载，让电压增益回到 1 附近。',
     advanced: '在 Q < 0.15 的轻载下，退出上飘区并将增益恢复至 1 ± 3%。',
-    preset: {...defaultCascade, llc: {...llc, fswKhz: 210, rLoadOhm: 32}},
+    preset: {...defaultCascade, llc: {...llc, fswKhz: 210, rLoadOhm: 2}},
     evaluate({llc}) {
       const {q, region, gain} = operatingPoint(llc)
       const error = Math.abs(gain - 1)
@@ -74,15 +74,15 @@ export const missions: readonly Mission[] = [
   },
   {
     id: 'ride-through', module: 'cascade', title: '输入跌落稳压',
-    beginner: '输入电压跌落后，让母线回到 400 V，输出保持 48 V。',
-    advanced: '母线目标设为 400 V，输出目标为 48 V。输入跌至 110 V 或以下时，末段母线均值误差小于 2 V，输出瞬时误差小于 1 V。',
+    beginner: '输入电压跌落后，让母线回到 400 V，输出保持 12 V。',
+    advanced: '母线目标设为 400 V，输出目标为 12 V。输入跌至 110 V 或以下时，末段母线均值误差小于 2 V，输出瞬时误差小于 0.25 V。',
     preset: {...defaultCascade, pfc: {...pfc, vBusTarget: 380}},
     evaluate(state) {
       if (state.pfc.mode === 'rectifier') return result(false, 0, '启用有源 PFC。')
       const {busError:error,outputError:peak} = simulateCascade(state)
       const sag = state.sagVacRms <= 110 && state.sagVacRms < state.pfc.vacRms
-      const targetGap = Math.abs(state.pfc.vBusTarget-400) + Math.abs(state.targetVout-48)
-      return result(sag && targetGap === 0 && error < 2 && peak < 1,
+      const targetGap = Math.abs(state.pfc.vBusTarget-400) + Math.abs(state.targetVout-defaultCascade.targetVout)
+      return result(sag && targetGap === 0 && error < 2 && peak < 0.25,
         100 - (targetGap + error) * 4 - peak * 10,
         sag ? '调节 PFC 母线目标值至 400 V，查看稳态输出。' : '把跌落后的输入电压调至 110 V 或更低。')
     },

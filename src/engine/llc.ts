@@ -11,9 +11,15 @@ export interface LlcInput {
   turnsRatioN: number // Np/Ns
 }
 
+export const ratedVout = 12
+const ratedBus = 400
+const ratedRatio = ratedBus / (2 * ratedVout)
+// Keep n²RL = 4² × 3 Ω, preserving the original tank's Rac and Q.
+const ratedLoad = 3 * (4 / ratedRatio) ** 2
+
 export const defaultLlc: Readonly<LlcInput> = {
-  topology: 'half-bridge', vInDc: 400, fswKhz: 112,
-  lrUh: 40, crNf: 63.33, lmUh: 200, rLoadOhm: 3, turnsRatioN: 4,
+  topology: 'half-bridge', vInDc: ratedBus, fswKhz: 112,
+  lrUh: 40, crNf: 63.33, lmUh: 200, rLoadOhm: ratedLoad, turnsRatioN: ratedRatio,
 }
 
 export type Region = 'zvs-inductive' | 'zcs-capacitive' | 'light-load-drift'
@@ -26,8 +32,8 @@ export function tank(input: LlcInput) {
   range('lrUh', lrUh, 0.01, 1e5)
   range('lmUh', lmUh, 0.01, 1e6)
   range('crNf', crNf, 0.01, 1e6)
-  range('turnsRatioN', n, 0.01, 1e3)
-  range('rLoadOhm', rLoadOhm, 0.001, 1e6)
+  range('turnsRatioN', n, 0.01, 2e3)
+  range('rLoadOhm', rLoadOhm, 0.0001, 1e6)
   const drive = topology === 'half-bridge' ? 0.5 : 1
   const fr = 1e-3 / (tau * Math.sqrt(lrUh * crNf * 1e-15)) // kHz
   const k = lmUh / lrUh
@@ -73,7 +79,10 @@ export function operatingPoint(input: LlcInput) {
   // Charge both 150 pF switch capacitances within a 150 ns dead time.
   const commutation = iPeak * Math.sin(phase)
   const zvs = commutation * deadTimeUs * 1e-6 >= 300e-12 * vInDc
-  const conductionLoss = (0.09 + 0.035 / drive) * iPeak ** 2 / 2 + 0.45 * vOut / input.rLoadOhm
+  // Full-wave sinusoidal secondary: Irms = π Iout / (2√2).
+  // Illustrative synchronous rectification path, 2 mΩ including interconnect.
+  const secondaryRms = Math.PI * (vOut / input.rLoadOhm) / (2 * Math.SQRT2)
+  const conductionLoss = (0.09 + 0.035 / drive) * iPeak ** 2 / 2 + 0.002 * secondaryRms ** 2
   // Two turn-ons per leg per cycle. Illustrative silicon MOSFET model:
   // Qrr = effective storage time × current, with additional stored charge
   // for reversed commutation. These coefficients are not device measurements.

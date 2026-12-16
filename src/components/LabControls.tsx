@@ -23,18 +23,24 @@ export function Toggle({labels,selected,change}:{labels:string[],selected:number
     <button key={text} aria-pressed={selected===i} onClick={()=>change(i)}>{text}</button>)}</div>
 }
 
-export function Slider({label,value,min,max,change,unit,step=1}:{
-  label:string,value:number,min:number,max:number,change:(v:number)=>void,unit:string,step?:number
+export function Slider({label,value,min,max,change,unit,step=1,digits=step<0.1?2:step<1?1:0}:{
+  label:string,value:number,min:number,max:number,change:(v:number)=>void,unit:string,step?:number,digits?:number
 }){
-  const shift=(dir:number)=>change(Math.max(min,Math.min(max,+(value+dir*step).toFixed(3))))
+  const display=(value.toFixed(digits)+' '+unit).trim()
+  // An exact preset (e.g. 0.1728 Ω) can fall between two manual steps.
+  function shift(dir:number){
+    const index=+((value-min)/step).toFixed(8)
+    const next=dir>0?Math.floor(index)+1:Math.ceil(index)-1
+    change(Math.max(min,Math.min(max,+(min+next*step).toFixed(4))))
+  }
   return <div className="slider">
     <span>{label}</span>
     <button aria-label={'减小'+label} disabled={value<=min} onClick={()=>shift(-1)}><Minus/></button>
-    <input type="range" aria-label={label} min={min} max={max} step={step} value={value}
+    <input type="range" aria-label={label} aria-valuetext={display} min={min} max={max} step={step} value={value}
       disabled={max<=min} onChange={e=>change(e.target.valueAsNumber)}
       style={{'--fill': (value-min)*100/(max-min||1)+'%'} as CSSProperties}/>
     <button aria-label={'增大'+label} disabled={value>=max} onClick={()=>shift(1)}><Plus/></button>
-    <output>{value.toFixed(step<0.1?2:step<1?1:0)} {unit}</output>
+    <output>{display}</output>
   </div>
 }
 

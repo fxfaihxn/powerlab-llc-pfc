@@ -27,6 +27,7 @@ interface ScopeProps {
 const left=72, right=7, bottom=19
 const clamp=(v:number,min:number,max:number)=>Math.min(max,Math.max(min,v))
 const fmt=(n:number)=>String(+n.toPrecision(4))
+const divText=(div:number,unit:string)=>unit==='V'&&div<1?fmt(div*1000)+'mV':fmt(div)+unit
 const timeText=(t:number,u:string)=>u==='μs'&&t<1?fmt(t*1000)+'ns':u==='ms'&&t<1?fmt(t*1000)+'μs':fmt(t)+u
 
 function measure(channel:Channel,i:number){
@@ -41,29 +42,45 @@ function measure(channel:Channel,i:number){
     peak:Math.max(Math.abs(min),Math.abs(max)),rms:Math.sqrt(sum/data.length)}
 }
 type Signal=ReturnType<typeof measure>
-type Scale={div:number,base:number,bipolar:boolean}
+type Scale={div:number,base:number,bipolar:boolean,zeroBulk?:boolean}
 
-function setup(signals:Signal[],duration:number,unit:string,auto=false){
-  const scales:Record<string,Scale>={}
-  for(const {label,peak,min,max,center,reference} of signals){
-    const bipolar=min<0 || label==='Vin' || label==='Iin' || (label==='IL'&&signals.some(s=>s.label==='Vgs(Qh)'))
-    let base=0
-    let div=ceiling(Math.max(0.001,peak/(bipolar?3.8:5)))
-    if(reference!==undefined || (center && max>min && label!=='Vac' && (auto || label!=='Vbulk' || min>360))){
-      // Automatic references stay latched to the chosen range.
-      div=ceiling(Math.max((max-min)/6,auto?0.001:label==='Vbulk'?10:peak/50))
-      base=reference??Math.round((max+min)/(2*div))*div
-    }
-    if(!auto && label==='Vin')div=100
-    if(!auto && label==='Vac')div=100
-    if(!auto && label==='Iin' && bipolar && peak<15)div=5
-    scales[label]={div,base,bipolar:bipolar||base!==0}
+export function channelScale(
+  {label,min,max,center,reference}:Pick<Signal,'label'|'min'|'max'|'center'|'reference'>,
+  {auto=false,zeroBulk=false,highSide=false}={}
+):Scale{
+  const peak=Math.max(Math.abs(min),Math.abs(max))
+  if(label==='Vbulk' && zeroBulk){
+    return {div:ceiling(Math.max(0.001,peak/5)),base:0,bipolar:false,zeroBulk:true}
   }
+  if(label==='Vout' && reference!==undefined){
+    const deviation=Math.max(Math.abs(max-reference),Math.abs(min-reference))
+    return {div:ceiling(Math.max(0.001,deviation/3)),base:reference,bipolar:true}
+  }
+  const bipolar=min<0 || label==='Vin' || label==='Iin' || (label==='IL'&&highSide)
+  let base=0
+  let div=ceiling(Math.max(0.001,peak/(bipolar?3.8:5)))
+  if(reference!==undefined || (center && max>min && label!=='Vac' && (auto || label!=='Vbulk' || min>360))){
+    // Automatic references stay latched to the chosen range.
+    div=ceiling(Math.max((max-min)/6,auto?0.001:label==='Vbulk'?10:peak/50))
+    base=reference??Math.round((max+min)/(2*div))*div
+  }
+  if(!auto && (label==='Vin'||label==='Vac'))div=100
+  if(!auto && label==='Iin' && bipolar && peak<15)div=5
+  return {div,base,bipolar:bipolar||base!==0}
+}
+
+function setup(signals:Signal[],duration:number,unit:string,auto=false,zeroBulk=false){
+  const scales:Record<string,Scale>={}
+  const highSide=signals.some(s=>s.label==='Vgs(Qh)')
+  for(const s of signals)scales[s.label]=channelScale(s,{auto,zeroBulk,highSide})
   return {scales,time:nearest(duration/(unit==='μs'?5:10)),offset:0}
 }
 type Settings=ReturnType<typeof setup>
-const baseOf=(s:Signal,scales:Settings['scales'])=>s.reference??scales[s.label].base
-const referenceLabel=(base:number,unit:string)=>base?' · 基准 '+fmt(base)+unit:''
+const baseOf=(s:Signal,scale:Scale)=>scale.zeroBulk?0:s.reference??scale.base
+function referenceLabel(s:Signal,scale:Scale){
+  const base=baseOf(s,scale)
+  return scale.zeroBulk?' · 0V 直耦':base?' · 基准 '+fmt(base)+s.unit:''
+}
 const headerHeight=(stacked:boolean,n:number)=>stacked?17:16*(n>4?Math.ceil(n/2):n)
 
 function read(signal:Signal,t:number,duration:number,sampleStep?:number){
@@ -141,14 +158,16 @@ function drawScope(c:CanvasRenderingContext2D,width:number,height:number,props:S
   }
   c.restore()
   const origins=new Set<number>()
+  // A shared zero must leave room for both the negative Vin half-cycle and the DC bus.
+  const sharedZero=!stacked && tracks.some(s=>scales[s.label].zeroBulk) && tracks.some(s=>s.label==='Vin')
   tracks.forEach((s,i)=>{
     const {data,color,label,id,unit:u,peak}=s
     const {div,bipolar}=scales[label]
-    const base=baseOf(s,scales)
+    const base=baseOf(s,scales[label])
     const top=stacked?lane*i:0
-    const divisions=stacked&&!bipolar?6:8
+    const divisions=sharedZero?10:stacked&&!bipolar?6:8
     const dy=plot/divisions
-    const origin=top+header+dy*(bipolar?divisions/2:stacked?5.3:7)
+    const origin=top+header+dy*(sharedZero||bipolar?divisions/2:stacked?5.3:7)
     const y=(v:number)=>origin-(v-base)*dy/div
     if(stacked||!i){
       c.fillStyle='#213549'
@@ -166,11 +185,11 @@ function drawScope(c:CanvasRenderingContext2D,width:number,height:number,props:S
     c.fillRect(badgeX,badge,badgeWidth,16)
     c.fillStyle=color
     const mark=dense?' 密集':clipped?' 溢出':''
-    const ref=referenceLabel(base,u)
+    const ref=referenceLabel(s,scales[label])
     const pk=compact?'':' · Pk '+peak.toFixed(1)+u
     const warning=zones&&i===0
     const maxWidth=badgeWidth-10-(warning?(compact?38:92):0)
-    c.fillText(id+' '+label+' · '+fmt(div)+u+'/div'+ref+pk+mark,badgeX+badgeWidth-9,badge+8,maxWidth)
+    c.fillText(id+' '+label+' · '+divText(div,u)+'/div'+ref+pk+mark,badgeX+badgeWidth-9,badge+8,maxWidth)
     if(zones&&i===0){
       c.textAlign='left'
       c.fillStyle=zones[0].zvs?'#4effba':'#FF7A90'
@@ -196,8 +215,8 @@ function drawScope(c:CanvasRenderingContext2D,width:number,height:number,props:S
       if(base)c.fillText(fmt(base)+'▸',-2,origin,left-27)
     }else if(!origins.has(origin)){
       origins.add(origin)
-      const shared=tracks.filter(a=>scales[a.label].bipolar===bipolar)
-      const common=shared.every(a=>baseOf(a,scales)===base)
+      const shared=tracks.filter(a=>sharedZero||scales[a.label].bipolar===bipolar)
+      const common=shared.every(a=>baseOf(a,scales[a.label])===base)
       c.fillStyle='#dceafa'
       c.fillText((common?fmt(base):'REF')+' ▸',-2,origin,left-3)
     }
@@ -266,11 +285,19 @@ export function Oscilloscope(live:ScopeProps) {
   const choose=linked?probes.choose:setLocal
   const [stacked,setStacked]=useState(true)
   const [settings,set]=useState(()=>setup(signals,duration,unit))
+  const [rippleScale,saveRippleScale]=useState<Scale>()
   const [cursor,setCursor]=useState<number>()
   const drag=useRef<{x:number,y:number,offset:number,scroll:number}|undefined>(undefined)
   const tracks=signals.filter(s=>active.includes(s.label))
   const focus=tracks.find(s=>s.label===active[0])??tracks[0]??signals[0]
   const {time,offset,scales}=settings
+  const bulk=tracks.find(s=>s.label==='Vbulk')
+  const zeroBulk=!!scales.Vbulk?.zeroBulk
+  function toggleReference(signal:Signal){
+    const next=rippleScale??channelScale(signal,{zeroBulk:true})
+    saveRippleScale(zeroBulk?undefined:scales.Vbulk)
+    set({...settings,scales:{...scales,Vbulk:next}})
+  }
   const span=10*time
   const div=scales[focus.label].div
   const ref=usePlot((ctx,w,h)=>drawScope(ctx,w,h,props,tracks,settings,stacked,focus,cursor))
@@ -371,7 +398,7 @@ export function Oscilloscope(live:ScopeProps) {
   function dial(vertical:boolean,value:string){
     const name=vertical?focus.label+' 纵向档位':'时基'
     return <div className="scope-dial" style={{color:vertical?focus.color:undefined}}>
-      {vertical&&<b>{focus.id}:</b>}
+      {vertical&&<b>{focus.id}{value.length<4?':':''}</b>}
       <button aria-label={name+'减小'} onClick={()=>step(vertical,-1)}>−</button>
       <span>{value}/div</span>
       <button aria-label={name+'增大'} onClick={()=>step(vertical,1)}>+</button>
@@ -381,9 +408,12 @@ export function Oscilloscope(live:ScopeProps) {
     <div className="scope-row scope-tools">
       <h2 title={info}>{title}</h2>
       {dial(false,timeText(time,unit))}
-      {dial(true,fmt(div)+focus.unit)}
+      {dial(true,divText(div,focus.unit))}
+      {bulk&&<button className="bulk-reference" aria-pressed={zeroBulk}
+        title={zeroBulk?'恢复 Vbulk 直流基准，放大纹波':'去掉 Vbulk 直流基准，从 0V 显示绝对电压'}
+        onClick={()=>toggleReference(bulk)}>{zeroBulk?'0V 基准':'去基准'}</button>}
       <button onClick={()=>setStacked(!stacked)} title={stacked?'切换到叠加模式':'切换到分轨模式'}>{stacked?'叠加':'分轨'}</button>
-      <button onClick={()=>set(setup(signals,duration,unit,true))}>AUTO</button>
+      <button onClick={()=>set(setup(signals,duration,unit,true,zeroBulk))}>AUTO</button>
       <button className="acquire" aria-pressed={!freeze} title={freeze?'恢复采集':'冻结波形'}
         onClick={()=>setFreeze(freeze?undefined:live)}>{freeze?'STOP':'RUN'}</button>
     </div>
@@ -399,7 +429,7 @@ export function Oscilloscope(live:ScopeProps) {
       </select>
       {signals.map(s=>{
         const selected=s===focus,visible=tracks.includes(s)
-        const reference=referenceLabel(baseOf(s,scales),s.unit)
+        const reference=referenceLabel(s,scales[s.label])
         return <button key={s.label} style={{color:s.color}} aria-pressed={visible}
           data-channel={s.label} data-focus={selected} title={s.id+' '+s.label+reference+' · RMS '+fmt(s.rms)+s.unit+' · 滚轮调纵轴 · 点击选中，再点隐藏'}
           onClick={()=>{

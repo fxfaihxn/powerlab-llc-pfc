@@ -22,6 +22,7 @@ const tips = {
   Q:['功率开关','像高速阀门一样交替导通，控制能量流向。','P_{cond}=I_{rms}^2R_{DS(on)}'],
   HF:['高频桥臂 · GaN / SiC','两个开关交替工作，电流绕过传统整流桥。','P_{bridge}\\approx 2V_F\\langle|i_{in}|\\rangle'],
   C:['母线电容','储能缓冲池，平滑两倍工频的功率起伏。','E=CV^2/2'],
+  SR:['次级同步整流','图中 D1、D2 表示单向整流通路。损耗按导通电阻合计 2 mΩ 估算。','P_{SR}\\approx I_{sec,rms}^2R_{eq}'],
   D:['整流二极管','像单向阀，让电流沿指定方向流动。','P_D\\approx V_F I_{avg}'],
   T:['隔离变压器','用磁场传递能量，并按匝数比例变压。','n=N_p/N_s=V_p/V_s'],
   PFC:['功率因数校正','让输入电流跟随电网电压，减小谐波。','PF=P_{in}/(V_{rms}I_{rms})'],
@@ -189,7 +190,7 @@ function Resonant({full,open}:{full:boolean,open:Open}){
     <Node x={543} y={218}/><Node x={651} y={169}/>
     <text x="621" y="71">D1</text><text x="624" y="236">D2</text>
     <Diode x={621} y={96} flow="d1"/><Diode x={621} y={258} flow="d2"/>
-    <Hit x={621} y={96} id="D" open={open}/><Hit x={621} y={258} id="D" open={open}/>
+    <Hit x={621} y={96} id="SR" open={open}/><Hit x={621} y={258} id="SR" open={open}/>
     <Load open={open} top={96} bottom={295}/>
   </>
 }

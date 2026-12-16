@@ -1,5 +1,5 @@
 import { busCapF, defaultPfc, simulatePfc, validatePfc, type PfcInput } from './pfc'
-import { boundaryFn, defaultLlc, fhaGain, operatingPoint, tank, type LlcInput } from './llc'
+import { boundaryFn, defaultLlc, fhaGain, operatingPoint, ratedVout, tank, type LlcInput } from './llc'
 import { clamp, range, tau } from './math'
 
 export interface CascadeInput {
@@ -11,7 +11,12 @@ export interface CascadeInput {
 }
 
 export const defaultCascade: CascadeInput = {
-  pfc: defaultPfc, llc: defaultLlc, targetVout: 48, sagVacRms: 110, loadFactor: 1.25,
+  pfc: defaultPfc, llc: defaultLlc, targetVout: ratedVout, sagVacRms: 110, loadFactor: 1.25,
+}
+
+export const loadStepPreset: CascadeInput = {
+  ...defaultCascade, sagVacRms: defaultPfc.vacRms, loadFactor: 5,
+  llc: {...defaultLlc, rLoadOhm: defaultLlc.rLoadOhm * 5},
 }
 
 // Follow the monotonic inductive branch. Saturation is observable at both limits.
@@ -84,10 +89,11 @@ export function simulateCascade(input: CascadeInput) {
   const stage = simulatePfc({...pfc, vacRms: sagVacRms, powerOut: output + llcLoss})
   const losses = {pfcConduction: stage.conductionLoss, pfcSwitching: stage.switchingLoss, llc: llcLoss}
   const tail = waveforms.slice(-200)
+  const meanVout = tail.reduce((sum,x)=>sum+x.vOut,0)/tail.length
   const busError = Math.abs(tail.reduce((sum,x)=>sum+x.bus,0)/tail.length-pfc.vBusTarget)
   const outputError = Math.max(...tail.map(x=>Math.abs(x.vOut-input.targetVout)))
   return {waveforms, sampleMs:dt*1000, durationMs:waveforms.length*dt*1000,
-    busError, outputError, powerOut: output, powerIn: stage.powerIn, losses,
+    busError, outputError, meanVout, powerOut: output, powerIn: stage.powerIn, losses,
     efficiency: 100 * output / stage.powerIn, pfcEfficiency: stage.efficiency,
     llcEfficiency: 100 * output / (output + llcLoss)}
 }

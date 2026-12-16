@@ -8,6 +8,7 @@ export function explanation(lab:Lab,old:LabState,next:LabState){
     const op=operatingPoint(l)
     const prev=old.llc
     const reason=l.topology!==prev.topology?'切至'+(op.drive===1?'全桥，激励翻倍':'半桥，激励减半')
+      :l.turnsRatioN!==prev.turnsRatioN?'匝比 n '+direction(l.turnsRatioN,prev.turnsRatioN)+'，折算负载随之变化'
       :l.rLoadOhm!==prev.rLoadOhm?'负载电阻'+direction(l.rLoadOhm,prev.rLoadOhm)+'，Q 值'+direction(prev.rLoadOhm,l.rLoadOhm)
       :l.vInDc!==prev.vInDc?'母线电压'+direction(l.vInDc,prev.vInDc)+'，输出随之变化'
       :l.lrUh!==prev.lrUh||l.crNf!==prev.crNf?'谐振点移至 '+op.fr.toFixed(1)+' kHz'

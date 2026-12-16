@@ -357,6 +357,7 @@ aside { padding-bottom:calc(64px + env(safe-area-inset-bottom)); scroll-padding-
 .scope-dial { font:600 11px var(--font-mono); padding:0; gap:0; color:#f4f9ff; background:#081625 }
 .scope-dial button { font:16px var(--font-mono); background:none; border:none; min-height:24px; padding:0; width:20px }
 .scope-dial button:hover { background:#20394f }
+.scope-tools .bulk-reference[aria-pressed=true] { color:#8cf5ff; background:#103e4b; border-color:#36c8dc }
 .scope-row .acquire { color:#ff8599; background:#421632; border-color:#9c4560 }
 .scope-row .acquire[aria-pressed=true] { color:#4bffbe; background:#0a3733; border-color:#1b7562 }
 .scope-channels { padding-top:0; background:linear-gradient(#101f30,#0b1929); color:#b7cadd }
@@ -366,7 +367,12 @@ aside { padding-bottom:calc(64px + env(safe-area-inset-bottom)); scroll-padding-
 .scope-scroll { flex:1; min-height:0; overflow-y:auto; scrollbar-width:thin }
 .scope .chart-area { height:100% }
 .scope .probe { line-height:1.55; box-shadow:0 5px 14px #0006 }
+@container (max-width:480px){
+  .scope-tools:has(.bulk-reference) { gap:2px; padding-inline:3px }
+  .scope-tools:has(.bulk-reference)>button { padding-inline:2px }
+}
 @container (max-width:408px){
+  .scope-tools:has(.bulk-reference) h2 { display:none }
   .scope-row { gap:2px; padding-inline:3px; font-size:10px }
   .scope-tools h2 { font-size:11px }
   .scope-tools>button { padding-inline:3px }

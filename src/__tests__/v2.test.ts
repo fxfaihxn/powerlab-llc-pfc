@@ -332,7 +332,7 @@ describe('V2 LLC 相位状态与死区/交叠回归', () => {
 
   it('感性区但换流电荷不足：Vds 仅部分下降并在开通瞬间形成硬开关交叠', () => {
     const p: LlcInput = {
-      ...defaultLlc, fswKhz: 60, rLoadOhm: 3, vInDc: 400,
+      ...defaultLlc, fswKhz: 60, vInDc: 400,
       lrUh: 40, crNf: 90, lmUh: 200,
     }
     const op = simulateLlc(p)
@@ -365,7 +365,7 @@ describe('V2 LLC 相位状态与死区/交叠回归', () => {
   it('0~1 全相位扫描：无 NaN/越界，门极互锁、支路与能量归一化自洽', () => {
     for (const topology of ['half-bridge', 'full-bridge'] as const) {
       for (const fswKhz of [40, 112, 250]) {
-        for (const rLoadOhm of [1, 3, 40]) {
+        for (const rLoadOhm of [0.08, defaultLlc.rLoadOhm, 2.5, 1, 3, 40]) {
           for (const vInDc of [340, 420]) {
             const input: LlcInput = {
               ...defaultLlc, topology, fswKhz, rLoadOhm, vInDc,

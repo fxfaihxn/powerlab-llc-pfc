@@ -122,7 +122,7 @@ describe('LLC commutation',()=>{
 })
 
 it('balances steady half-bridge DC input power at different loads throughout the cycle',()=>{
-  const currents=[3,12].map(rLoadOhm=>{
+  const currents=[defaultLlc.rLoadOhm,2].map(rLoadOhm=>{
     const input={...defaultLlc,rLoadOhm}
     const op=simulateLlc(input)
     const {dcSupply}=op.switching[0]
