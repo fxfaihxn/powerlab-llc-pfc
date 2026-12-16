@@ -1,12 +1,20 @@
-import {InstallPwaButton} from './InstallPwaButton'
-import type {ReactNode} from 'react'
 import type {Lab} from '../engine/missions'
+import {InstallPwaButton} from './InstallPwaButton'
+import {createContext,useState,type ReactNode} from 'react'
 
-export type Module = Lab | 'missions'
+// Only the stage readout subscribes to the animated description.
+export const ReportStage=createContext<(text:string)=>void>(()=>{})
+export const Stage=createContext('')
+function StageProvider({children}:{children:ReactNode}){
+  const [text,report]=useState('')
+  return <ReportStage.Provider value={report}><Stage.Provider value={text}>{children}</Stage.Provider></ReportStage.Provider>
+}
+
+export type Module = Lab | 'glossary'
 export type Level = 'beginner' | 'advanced'
 
 const labels = {
-  pfc: 'PFC 实验室', llc: 'LLC 实验室', cascade: '两级串联', missions: '闯关微课',
+  pfc: 'PFC 实验室', llc: 'LLC 实验室', cascade: '两级串联', glossary: '术语词典',
 }
 
 interface ShellProps {
@@ -15,11 +23,10 @@ interface ShellProps {
   level: Level
   onLevel: (level: Level) => void
   canvas: ReactNode
-  mini?: ReactNode
-  console: ReactNode
+  console?: ReactNode
 }
 
-export function LayoutShell({active, onNavigate, level, onLevel, canvas, mini, console: panel}: ShellProps) {
+export function LayoutShell({active, onNavigate, level, onLevel, canvas, console: panel}: ShellProps) {
   return <div className="shell">
     <header>
       <div className="bar">
@@ -27,7 +34,7 @@ export function LayoutShell({active, onNavigate, level, onLevel, canvas, mini, c
           <svg width="38" height="38" viewBox="0 0 38 38" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden>
             <path d="M1 3h10v4a4 4 0 0 1 0 8 4 4 0 0 1 0 8 4 4 0 0 1 0 8v4H1M37 3H27v4a4 4 0 0 0 0 8 4 4 0 0 0 0 8 4 4 0 0 0 0 8v4h10M18 6v26m3-26v26"/>
           </svg>
-          POWER<span>LAB</span><small className="version">v3.0</small>
+          POWER<span>LAB</span><small className="version">v4.0</small>
           <InstallPwaButton/>
         </div>
         <nav aria-label="实验模块">
@@ -40,10 +47,9 @@ export function LayoutShell({active, onNavigate, level, onLevel, canvas, mini, c
         </div>
       </div>
     </header>
-    <main>
+    {active==='glossary'?<main className="dictionary">{canvas}</main>:<StageProvider key={active}><main>
       <section key={'screen-'+active} className="screen" aria-label="实时仿真">{canvas}</section>
-      {mini}
       <aside key={active} aria-label="控制台">{panel}</aside>
-    </main>
+    </main></StageProvider>}
   </div>
 }

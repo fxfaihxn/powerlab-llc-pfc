@@ -9,6 +9,7 @@ export interface Channel {
   data:number[]
   enabled?:boolean
   center?:boolean
+  reference?:number // Explicit DC reference follows the capture even when the range is locked.
 }
 interface ScopeProps {
   title:string
@@ -23,7 +24,7 @@ interface ScopeProps {
   sampleStep?:number // finite transient record, no periodic extension
 }
 
-const left=41, right=7, bottom=19
+const left=72, right=7, bottom=19
 const clamp=(v:number,min:number,max:number)=>Math.min(max,Math.max(min,v))
 const fmt=(n:number)=>String(+n.toPrecision(4))
 const timeText=(t:number,u:string)=>u==='μs'&&t<1?fmt(t*1000)+'ns':u==='ms'&&t<1?fmt(t*1000)+'μs':fmt(t)+u
@@ -44,14 +45,14 @@ type Scale={div:number,base:number,bipolar:boolean}
 
 function setup(signals:Signal[],duration:number,unit:string,auto=false){
   const scales:Record<string,Scale>={}
-  for(const {label,peak,min,max,center} of signals){
+  for(const {label,peak,min,max,center,reference} of signals){
     const bipolar=min<0 || label==='Vin' || label==='Iin' || (label==='IL'&&signals.some(s=>s.label==='Vgs(Qh)'))
     let base=0
     let div=ceiling(Math.max(0.001,peak/(bipolar?3.8:5)))
-    if(center && max>min && label!=='Vac' && (auto || label!=='Vbulk' || min>360)){
-      // Latch the DC reference with the scale, even if the next capture changes.
+    if(reference!==undefined || (center && max>min && label!=='Vac' && (auto || label!=='Vbulk' || min>360))){
+      // Automatic references stay latched to the chosen range.
       div=ceiling(Math.max((max-min)/6,auto?0.001:label==='Vbulk'?10:peak/50))
-      base=Math.round((max+min)/(2*div))*div
+      base=reference??Math.round((max+min)/(2*div))*div
     }
     if(!auto && label==='Vin')div=100
     if(!auto && label==='Vac')div=100
@@ -61,6 +62,8 @@ function setup(signals:Signal[],duration:number,unit:string,auto=false){
   return {scales,time:nearest(duration/(unit==='μs'?5:10)),offset:0}
 }
 type Settings=ReturnType<typeof setup>
+const baseOf=(s:Signal,scales:Settings['scales'])=>s.reference??scales[s.label].base
+const referenceLabel=(base:number,unit:string)=>base?' · 基准 '+fmt(base)+unit:''
 const headerHeight=(stacked:boolean,n:number)=>stacked?17:16*(n>4?Math.ceil(n/2):n)
 
 function read(signal:Signal,t:number,duration:number,sampleStep?:number){
@@ -72,7 +75,7 @@ function read(signal:Signal,t:number,duration:number,sampleStep?:number){
 }
 
 function drawScope(c:CanvasRenderingContext2D,width:number,height:number,props:ScopeProps,
-  tracks:Signal[],settings:Settings,stacked:boolean,cursor:number|undefined){
+  tracks:Signal[],settings:Settings,stacked:boolean,focus:Signal,cursor:number|undefined){
   const {duration,unit,zones,events,sampleStep}=props
   const {time,offset,scales}=settings
   const w=width-left-right,h=height-bottom,span=time*10
@@ -140,7 +143,8 @@ function drawScope(c:CanvasRenderingContext2D,width:number,height:number,props:S
   const origins=new Set<number>()
   tracks.forEach((s,i)=>{
     const {data,color,label,id,unit:u,peak}=s
-    const {div,base,bipolar}=scales[label]
+    const {div,bipolar}=scales[label]
+    const base=baseOf(s,scales)
     const top=stacked?lane*i:0
     const divisions=stacked&&!bipolar?6:8
     const dy=plot/divisions
@@ -158,11 +162,11 @@ function drawScope(c:CanvasRenderingContext2D,width:number,height:number,props:S
     const badge=top+(stacked?0:compact?Math.floor(i/2)*16:i*16)
     const badgeWidth=compact?width/2:width
     const badgeX=compact&&i%2?width/2-left:-left
-    c.fillStyle='#0b1929'
+    c.fillStyle=s===focus?'#183046':'#0b1929'
     c.fillRect(badgeX,badge,badgeWidth,16)
     c.fillStyle=color
     const mark=dense?' 密集':clipped?' 溢出':''
-    const ref=base&&!stacked?' @'+fmt(base)+u:''
+    const ref=referenceLabel(base,u)
     const pk=compact?'':' · Pk '+peak.toFixed(1)+u
     const warning=zones&&i===0
     const maxWidth=badgeWidth-10-(warning?(compact?38:92):0)
@@ -177,15 +181,23 @@ function drawScope(c:CanvasRenderingContext2D,width:number,height:number,props:S
     c.fillStyle=color
     c.textAlign='right'
     if(stacked){
+      c.save()
+      if(s===focus){
+        c.shadowColor=color
+        c.shadowBlur=7
+        c.fillRect(-left,top+header,3,plot)
+      }
       if(!base)c.fillText(id+' ▸',-2,origin,left-3)
+      if(base)c.fillText(id,-left+23,origin,21)
+      c.restore()
       const delta=bipolar?3:4
       c.fillText(fmt(base+div*delta),-4,origin-dy*delta,left-5)
       if(bipolar)c.fillText(fmt(base-div*delta),-4,origin+dy*delta,left-5)
-      if(base)c.fillText(fmt(base)+'▸',-2,origin,left-2)
+      if(base)c.fillText(fmt(base)+'▸',-2,origin,left-27)
     }else if(!origins.has(origin)){
       origins.add(origin)
       const shared=tracks.filter(a=>scales[a.label].bipolar===bipolar)
-      const common=shared.every(a=>scales[a.label].base===base)
+      const common=shared.every(a=>baseOf(a,scales)===base)
       c.fillStyle='#dceafa'
       c.fillText((common?fmt(base):'REF')+' ▸',-2,origin,left-3)
     }
@@ -261,18 +273,18 @@ export function Oscilloscope(live:ScopeProps) {
   const {time,offset,scales}=settings
   const span=10*time
   const div=scales[focus.label].div
-  const ref=usePlot((ctx,w,h)=>drawScope(ctx,w,h,props,tracks,settings,stacked,cursor))
+  const ref=usePlot((ctx,w,h)=>drawScope(ctx,w,h,props,tracks,settings,stacked,focus,cursor))
 
   function position(x:number){
     const rect=ref.current!.getBoundingClientRect()
     return clamp((x-rect.left-left)/(rect.width-left-right),0,1)
   }
-  function zoom(vertical:boolean,change:(v:number)=>number,anchor:number){
+  function zoom(vertical:boolean,change:(v:number)=>number,anchor:number,target=focus){
     set(prev=>{
       if(vertical){
-        const scale=prev.scales[focus.label]
+        const scale=prev.scales[target.label]
         const div=clamp(change(scale.div),1e-8,5e6)
-        return {...prev,scales:{...prev.scales,[focus.label]:{...scale,div}}}
+        return {...prev,scales:{...prev.scales,[target.label]:{...scale,div}}}
       }
       const next=clamp(change(prev.time),ceiling(duration/10000),ceiling(duration*(sampleStep?0.1:2)))
       const start=prev.offset+10*anchor*(prev.time-next)
@@ -282,8 +294,49 @@ export function Oscilloscope(live:ScopeProps) {
   function step(vertical:boolean,direction:number,anchor=0){
     zoom(vertical,v=>stepRange(v,direction),anchor)
   }
+  function hit(clientX:number,clientY:number){
+    const rect=ref.current!.getBoundingClientRect()
+    const x=clientX-rect.left,y=clientY-rect.top,h=rect.height-bottom
+    if(y<0||y>=h||!tracks.length)return {}
+    const n=tracks.length
+    if(stacked){
+      const i=Math.floor(y*n/h)
+      return {track:tracks[i],vertical:x<=left||y-i*h/n<headerHeight(true,n)}
+    }
+    if(y<headerHeight(false,n)){
+      const row=Math.floor(y/16)
+      return {track:tracks[n>4?2*row+Number(x>=rect.width/2):row],vertical:true}
+    }
+    return {track:focus,vertical:x<=left}
+  }
+  function select(track:Signal){
+    if(track!==focus)choose([track.label,...active.filter(label=>label!==track.label)])
+  }
+  const channelRow=useRef<HTMLDivElement>(null)
+  useLayoutEffect(()=>{
+    const row=channelRow.current!
+    function wheel(e:WheelEvent){
+      const label=(e.target as Element).closest('button')?.dataset.channel
+      const track=e.shiftKey?focus:signals.find(s=>s.label===label)
+      const delta=e.deltaY||(e.shiftKey?e.deltaX:0)
+      if(!track||!delta)return
+      e.preventDefault()
+      select(track)
+      zoom(true,v=>stepRange(v,Math.sign(delta)),0,track)
+    }
+    row.addEventListener('wheel',wheel,{passive:false})
+    return ()=>row.removeEventListener('wheel',wheel)
+  })
   useScopeGestures(ref,{
-    step,position,cancelDrag(){drag.current=undefined;setCursor(undefined)},
+    wheel(e,direction){
+      const {track,vertical}=hit(e.clientX,e.clientY)
+      if(e.shiftKey)step(true,direction)
+      else if(vertical&&track){
+        select(track)
+        zoom(true,v=>stepRange(v,direction),0,track)
+      }else step(false,direction,position(e.clientX))
+    },
+    position,cancelDrag(){drag.current=undefined;setCursor(undefined)},
     pinch(vertical,factor,anchor,finish){zoom(vertical,v=>finish?nearest(v):v*factor,anchor)}
   })
   function move(e:PointerEvent<HTMLCanvasElement>){
@@ -302,9 +355,13 @@ export function Oscilloscope(live:ScopeProps) {
   }
   function release(e:PointerEvent<HTMLCanvasElement>){
     const x=position(e.clientX)
-    if(drag.current && syncPhase && !freeze && Math.abs(drag.current.x-x)<0.006 && Math.abs(drag.current.y-e.clientY)<5){
-      const cycle=(offset+x*span)/duration
-      probes.seek(sampleStep?clamp(cycle,0,1):cycle-Math.floor(cycle))
+    if(drag.current && Math.abs(drag.current.x-x)<0.006 && Math.abs(drag.current.y-e.clientY)<5){
+      const {track,vertical}=hit(e.clientX,e.clientY)
+      if(track)select(track)
+      if(syncPhase&&!freeze&&!vertical){
+        const cycle=(offset+x*span)/duration
+        probes.seek(sampleStep?clamp(cycle,0,1):cycle-Math.floor(cycle))
+      }
     }
     drag.current=undefined
   }
@@ -314,6 +371,7 @@ export function Oscilloscope(live:ScopeProps) {
   function dial(vertical:boolean,value:string){
     const name=vertical?focus.label+' 纵向档位':'时基'
     return <div className="scope-dial" style={{color:vertical?focus.color:undefined}}>
+      {vertical&&<b>{focus.id}:</b>}
       <button aria-label={name+'减小'} onClick={()=>step(vertical,-1)}>−</button>
       <span>{value}/div</span>
       <button aria-label={name+'增大'} onClick={()=>step(vertical,1)}>+</button>
@@ -329,7 +387,7 @@ export function Oscilloscope(live:ScopeProps) {
       <button className="acquire" aria-pressed={!freeze} title={freeze?'恢复采集':'冻结波形'}
         onClick={()=>setFreeze(freeze?undefined:live)}>{freeze?'STOP':'RUN'}</button>
     </div>
-    <div className="scope-row scope-channels">
+    <div ref={channelRow} className="scope-row scope-channels">
       <select aria-label="通道预设" value="" onChange={e=>{
         const value=e.target.value
         choose(value==='mos'?mos:value==='bus'?['Vbulk',...labels.filter(x=>/^(Vin|Iin|Ir|Isec|Vac|Vout)$/.test(x))]:labels)
@@ -341,8 +399,9 @@ export function Oscilloscope(live:ScopeProps) {
       </select>
       {signals.map(s=>{
         const selected=s===focus,visible=tracks.includes(s)
+        const reference=referenceLabel(baseOf(s,scales),s.unit)
         return <button key={s.label} style={{color:s.color}} aria-pressed={visible}
-          data-focus={selected} title={s.id+' '+s.label+' · RMS '+fmt(s.rms)+s.unit+' · 点击选中，再点隐藏'}
+          data-channel={s.label} data-focus={selected} title={s.id+' '+s.label+reference+' · RMS '+fmt(s.rms)+s.unit+' · 滚轮调纵轴 · 点击选中，再点隐藏'}
           onClick={()=>{
             const rest=active.filter(x=>x!==s.label)
             choose(selected&&tracks.length>1?rest:[s.label,...rest])
@@ -372,5 +431,6 @@ export function Oscilloscope(live:ScopeProps) {
         </div>}
       </div>
     </div>
+    <footer className="scope-hint">滚轮: 波形区调横轴 · 左侧刻度区调纵轴</footer>
   </article>
 }

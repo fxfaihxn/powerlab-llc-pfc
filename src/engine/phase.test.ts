@@ -1,3 +1,4 @@
+import {categories,glossary,searchTerms} from '../data/glossary'
 import {describe,expect,it} from 'vitest'
 import {defaultPfc,getPfcPhaseState,simulatePfc} from './pfc'
 import {defaultLlc,getLlcPhaseState,simulateLlc,deadTimeUs} from './llc'
@@ -118,4 +119,35 @@ describe('LLC commutation',()=>{
     expect(()=>getLlcPhaseState(defaultLlc,op,NaN)).toThrow(RangeError)
     expect(()=>getPfcPhaseState(defaultPfc,simulatePfc(defaultPfc),Infinity)).toThrow(RangeError)
   })
+})
+
+it('balances steady half-bridge DC input power at different loads throughout the cycle',()=>{
+  const currents=[3,12].map(rLoadOhm=>{
+    const input={...defaultLlc,rLoadOhm}
+    const op=simulateLlc(input)
+    const {dcSupply}=op.switching[0]
+    expect(dcSupply).toBeGreaterThan(0)
+    expect(dcSupply*input.vInDc).toBeCloseTo(op.powerOut+op.loss,9)
+    expect(op.switching.every(x=>x.dcSupply===dcSupply)).toBe(true)
+    return dcSupply
+  })
+  expect(currents[0]).toBeGreaterThan(currents[1])
+})
+
+it('provides unique, complete entries in all four glossary categories',()=>{
+  expect(glossary.length).toBeGreaterThanOrEqual(24)
+  expect(new Set(glossary.map(t=>t.id)).size).toBe(glossary.length)
+  expect(categories).toHaveLength(4)
+  for(const category of categories)expect(searchTerms('',category).length).toBeGreaterThan(0)
+  for(const t of glossary){
+    expect([t.name,t.english,t.plain,t.role,t.tip].every(field=>field.trim())).toBe(true)
+  }
+})
+
+it('looks up symbols, partial names and category intersections',()=>{
+  expect(searchTerms(' id ')[0].name).toBe('漏极电流')
+  expect(searchTerms('漏极',categories[1]).some(t=>t.id==='Id')).toBe(true)
+  expect(searchTerms('Bulk')[0].id).toBe('Vbulk')
+  expect(searchTerms('zvs')[0].name).toBe('零电压开关')
+  expect(searchTerms('漏极',categories[3])).toEqual([])
 })

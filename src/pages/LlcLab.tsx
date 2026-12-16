@@ -1,3 +1,4 @@
+import {TermTip} from '../components/TermTip'
 import { deadTimeUs, defaultLlc, operatingPoint, simulateLlc, type LlcInput } from '../engine/llc'
 import { Monitor, Slider, Telemetry, Theory, Toggle, Tuning, type LabProps } from '../components/LabControls'
 import { PcbSchematic } from '../components/PcbSchematic'
@@ -29,7 +30,7 @@ export function llcLab({state,level,update,reset,cause}:LabProps) {
           {label:'Vgs(Q1)',unit:'V',data:w.map(x=>x.vgsQ1)},
           {label:'Vds(Q1)',unit:'V',data:w.map(x=>x.vdsQ1)},
           {label:'Ir',unit:'A',data:w.map(x=>x.iResonant)},
-          {label:'Vbulk',unit:'V',center:true,data:w.map(x=>x.vBulk)},
+          {label:'Vbulk',unit:'V',center:true,reference:llc.vInDc,data:w.map(x=>x.vBulk)},
           {label:'Vgs(Q2)',unit:'V',data:w.map(x=>x.vgsQ2)},
           {label:'Vds(Q2)',unit:'V',data:w.map(x=>x.vdsQ2)},
           {label:'Im',unit:'A',data:w.map(x=>x.iMagnetizing)},
@@ -52,14 +53,16 @@ export function llcLab({state,level,update,reset,cause}:LabProps) {
       </Tuning>
       <Telemetry values={[['效率 η',op.efficiency.toFixed(1)+'%'],['电压增益 M',op.gain.toFixed(3)],
         ['开关状态',op.region==='light-load-drift'?'轻载上飘':op.zvs?'ZVS':op.phaseDeg<=0?'容性区':'硬开关']]}>
-        <p>输出 {op.vOut.toFixed(2)} V · {op.powerOut.toFixed(0)} W　换流 {commutation.toFixed(2)} A / 需 {required.toFixed(2)} A</p>
+        <p>直流供电 {w[0].dcSupply.toFixed(2)} A（平均） · 输出 {op.vOut.toFixed(2)} V · {op.powerOut.toFixed(0)} W　换流 {commutation.toFixed(2)} A / 需 {required.toFixed(2)} A</p>
         <div className="comparison"><span>半桥 {compare(halfOp)}</span><span>全桥 {compare(fullOp)}</span></div>
         <small>固定匝比及负载 · 谐振电流 RMS / 估算损耗</small>
       </Telemetry>
       <Theory level={level} title="基波等效分析 · FHA"
         math="M=\frac{1}{\sqrt{[1+\frac{1}{k}(1-f_n^{-2})]^2+Q^2(f_n-f_n^{-1})^2}}"
-        detail={'fₙ = fs / fr，Q = √(Lr / Cr) / Rac。'+(op.phaseDeg<=0?'电流超前，换流方向不满足 ZVS。':'感性区还需足够电流完成死区换流。')}
-        description="顺着秋千的节奏推，传能更轻松。死区里让电流先把 Vds 降到零，再开通 MOS，就能减少开通损耗。"/>
+        detail={<>按 <TermTip id="FHA"/>，<TermTip id="fn"/> = fs / fr，<TermTip id="Q"/> = √(Lr / Cr) / Rac，<TermTip id="k"/> = Lm / Lr。{op.phaseDeg<=0?'电流超前，换流方向错误。':'电流滞后，还要校核换流电荷。'}要达到 <TermTip id="ZVS"/>，换流电流乘以死区时间应至少为 2 × <TermTip id="Coss"/> × Vin。当前需 {required.toFixed(2)} A。</>}
+        description={<><TermTip id="LLC"/> 把直流变成高频交流，经变压器隔离后再整流。调节频率就能改变输出电压。</>}
+        cycle={<>{full?'两对对角开关':'上下两只开关'}轮流给谐振腔加正、负电压。<TermTip id="死区时间"/>里，若电流能先把待开通管的 <TermTip id="Vds"/> 降到零，再升高 <TermTip id="Vgs"/>，就能实现 <TermTip id="ZVS"/>。</>}
+        tip={<>从谐振点 {op.fr.toFixed(1)} kHz 附近慢慢调频。减小 <TermTip id="Lm"/> 能增加换流电流，也会让 <TermTip id="Id"/> 变大，增加导通损耗。</>}/>
     </>
   }
 }

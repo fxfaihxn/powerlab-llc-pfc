@@ -1,8 +1,9 @@
 import { type CSSProperties, type ReactNode } from 'react'
-import { useEffect, useState } from 'react'
+import { useContext, useEffect, useState } from 'react'
 import { Gauge, Minus, Plus, RotateCcw, SlidersHorizontal } from 'lucide-react'
 import type { LabState } from '../engine/missions'
-import type { Level } from './LayoutShell'
+import { Stage, type Level } from './LayoutShell'
+import {TermTip} from './TermTip'
 import { Formula } from './Formula'
 
 export interface LabProps {
@@ -58,17 +59,30 @@ export function Tuning({children,presets,reset,cause}:{cause?:string,children:Re
 export function Telemetry({values,children}:{values:[string,string][],children?:ReactNode}){
   return <article className="glass telemetry">
     <h2><Gauge/>实时遥测 <em>Live Telemetry</em></h2>
-    <dl>{values.map(([label,value])=><div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl>
+    <dl>{values.map(([label,value])=><div key={label}><dt>{label==='THD'?<TermTip id="THD"/>:label==='功率因数 PF'?<TermTip id="PF">{label}</TermTip>:label}</dt>
+      <dd>{value==='ZVS'?<TermTip id="ZVS"/>:value}</dd></div>)}</dl>
     {children}
   </article>
 }
 
-export function Theory({level,title,math,description,detail}:{
-  level:Level,title:string,math:string,description:string,detail:string
+function CurrentStage(){
+  return <div className="current-stage">当前 · {useContext(Stage)}</div>
+}
+
+export function Theory({level,title,math,description,cycle,tip,detail}:{
+  level:Level,title:string,math:string,description:ReactNode,cycle:ReactNode,tip:ReactNode,detail:ReactNode
 }){
   return <article className="glass theory">
-    <h2>{level==='advanced'?title:'入门直觉 · 生活类比'}</h2>
-    {level==='advanced'&&<Formula math={math} block/>}
-    <p>{level==='advanced'?detail:description}</p>
+    <h2>原理解析 <em>{title}</em></h2>
+    {level==='advanced'?<>
+      <Formula math={math} block/>
+      <CurrentStage/>
+      <h3>边界条件与设计要点</h3>
+      <p>{detail}</p>
+    </>:<>
+      <section><h3>① 它是干什么的</h3><p>{description}</p></section>
+      <section><h3>② 一个周期怎么工作</h3><CurrentStage/><p>{cycle}</p></section>
+      <section><h3>③ 调参口诀与常见误区</h3><p>{tip}</p></section>
+    </>}
   </article>
 }

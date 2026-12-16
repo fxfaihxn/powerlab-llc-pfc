@@ -1,3 +1,4 @@
+import {TermTip} from '../components/TermTip'
 import { defaultCascade,simulateCascade } from '../engine/cascade'
 import { Monitor, Slider, Telemetry, Theory, Toggle, Tuning, type LabProps } from '../components/LabControls'
 import { PcbSchematic } from '../components/PcbSchematic'
@@ -42,15 +43,17 @@ export function cascadeLab({state,level,update,reset,cause}:LabProps){
         <Slider label={'负载 '+base+'% → '+Math.round(base*loadFactor)+'%'} min={base} max={base===20?100:200} step={base/20} value={Math.round(base*loadFactor)} unit="%" change={value=>update({loadFactor:value/base})}/>
       </Tuning>
       <Telemetry values={[['总效率',op.efficiency.toFixed(1)+'%'],['输出功率',op.powerOut.toFixed(0)+' W'],['输出电压',last.vOut.toFixed(2)+' V']]}>
-        <p>母线 {Math.min(...w.map(x=>x.bus)).toFixed(1)} – {Math.max(...w.map(x=>x.bus)).toFixed(1)} V · 末段增益 {last.gain.toFixed(3)}</p>
+        <p><TermTip id="Vbulk"/> {Math.min(...w.map(x=>x.bus)).toFixed(1)} – {Math.max(...w.map(x=>x.bus)).toFixed(1)} V · 末段增益 {last.gain.toFixed(3)}</p>
         <p>末段母线误差 {op.busError.toFixed(3)} V · 输出误差 {op.outputError.toFixed(3)} V</p>
         <div className="loss-bar"><div style={{width:ratio+'%'}}/></div>
         <div className="comparison"><span>PFC {pfcLoss.toFixed(1)} W · {ratio.toFixed(0)}%</span>
           <span>LLC {op.losses.llc.toFixed(1)} W · {(100-ratio).toFixed(0)}%</span></div>
       </Telemetry>
       <Theory level={level} title="能量平衡与级联效率" math="\eta=\eta_{PFC}\eta_{LLC},\quad E_{bus}=\frac12 CV_{bus}^2"
-        description="PFC 像水泵给蓄水池补水，LLC 像可调阀门。水压骤降时，母线电容先顶上，LLC 再调频稳住 48 V。"
-        detail="40 ms 更新交流输入，100 ms 更新负载。母线前馈与输出反馈共同调频。效率按最后 50 ms 计算。"/>
+        description={<><TermTip id="PFC"/> 从电网取电，<TermTip id="LLC"/> 把母线电压变成负载需要的 48 V。中间的大电容负责缓冲。</>}
+        cycle={<>每个工频周期，输入功率有两次起伏。送来的能量多就充电，少就放电。后级跟着 <TermTip id="Vbulk"/> 的变化调频稳压。</>}
+        tip={<>先单独试电网跌落，再试负载突增。看母线最低点和输出恢复过程，只看末段 <TermTip id="η"/> 会漏掉短时波动。</>}
+        detail={<>40 ms 更新输入，100 ms 更新负载。母线前馈与输出反馈共同调频，工作在感性侧，频率上限 250 kHz。{w.some(x=>x.saturated)?'本次已触及调频边界，检查输出偏差。':'本次未触及调频边界。'}核算保持时间时只计 <TermTip id="Vbulk"/> 降到允许下限前释放的能量。<TermTip id="η"/> 按最后 50 ms 计算。</>}/>
     </>
   }
 }

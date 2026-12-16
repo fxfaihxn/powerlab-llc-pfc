@@ -161,6 +161,8 @@ export function getLlcPhaseState(input:LlcInput, op:ReturnType<typeof operatingP
     overlapZone:hardSwitchWarning?'hard':zvsTransition?'zvs':'none',
     vgsQ1:q1On?12:0, vgsQ2:q2On?12:0, vdsQ1, vdsQ2:vBulk-vdsQ1,vBulk,
     vBridge:positive?amplitude:-amplitude, iResonant,iMagnetizing,iSecondary:Math.abs(secondaryBranch),
+    // Cycle-averaged input current. The DC link buffers switching ripple.
+    dcSupply:op.powerOut/(vBulk*(op.efficiency/100)),
     bridgeBranch:supply, tankBranch:iResonant, magnetizingBranch:iMagnetizing, secondaryBranch,
     q1Branch:upper?iResonant:0, q2Branch:upper?0:-iResonant,
     q3Branch:full && !upper ? -iResonant:0, q4Branch:full && upper ? iResonant:0,

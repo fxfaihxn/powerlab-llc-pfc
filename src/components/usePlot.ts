@@ -56,7 +56,7 @@ export function nearest(value:number) {
 }
 
 export function useScopeGestures(canvas:React.RefObject<HTMLCanvasElement|null>, actions:{
-  step:(vertical:boolean,direction:number,anchor:number)=>void
+  wheel:(event:WheelEvent,direction:number)=>void
   pinch:(vertical:boolean,factor:number,anchor:number,finish:boolean)=>void
   position:(x:number)=>number
   cancelDrag:()=>void
@@ -67,9 +67,10 @@ export function useScopeGestures(canvas:React.RefObject<HTMLCanvasElement|null>,
     const el=canvas.current!
     let gesture:{vertical:boolean,distance:number,anchor:number}|undefined
     function wheel(e:WheelEvent) {
-      if(!e.deltaY)return
+      const delta=e.deltaY||(e.shiftKey?e.deltaX:0)
+      if(!delta)return
       e.preventDefault()
-      latest.current.step(e.shiftKey,Math.sign(e.deltaY),latest.current.position(e.clientX))
+      latest.current.wheel(e,Math.sign(delta))
     }
     function touch(e:TouchEvent){
       if(e.touches.length<2){

@@ -1,3 +1,4 @@
+import {ReportStage} from './LayoutShell'
 import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { CircuitBoard, Pause, Play, X } from 'lucide-react'
 import { Formula } from './Formula'
@@ -42,16 +43,16 @@ function Conductor({d,current}:{d:string,current:number}){
   const line=useRef<SVGPathElement>(null)
   const [length,setLength]=useState(0)
   useLayoutEffect(()=>{setLength(line.current!.getTotalLength())},[d])
-  const count=length<52?0:Math.max(1,Math.round(length/85))
+  const count=length<52?0:Math.max(1,Math.round(length/135))
   const {slow}=usePhase()
   const duration=length/(slow?100:200)
   return <>
     <path ref={line} d={d}/>
-    {!!current&&length>=38&&length<52&&<path className="arrow" d="M-9 -8L10 0L-9 8L-5 0Z">
+    {!!current&&length>=38&&length<52&&<path className="arrow" d="M-5 -4L5 0L-5 4L-2 0Z">
       <animateMotion path={d} rotate={current>0?'auto':'auto-reverse'} keyPoints="0.5;0.5" keyTimes="0;1" calcMode="linear" dur="1s" repeatCount="indefinite"/>
     </path>}
     {!!current&&Array.from({length:count},(_,i)=>
-      <path key={i} className="arrow" d="M-11 -10L12 0L-11 10L-6 0Z">
+      <path key={i} className="arrow" d="M-6 -5L6 0L-6 5L-3 0Z">
         <animateMotion path={d} rotate={current>0?'auto':'auto-reverse'}
           keyPoints={current>0?'0;1':'1;0'} keyTimes="0;1" calcMode="linear"
           dur={duration+'s'} begin={-duration*(i+0.5)/count+'s'} repeatCount="indefinite"/>
@@ -146,11 +147,10 @@ function Load({open,top=65,bottom=266,bulk=false}:{open:Open,bulk?:boolean,top?:
 const coil='a10 10 0 0 1 20 0 10 10 0 0 1 20 0 10 10 0 0 1 20 0 10 10 0 0 1 20 0'
 function Resonant({full,open}:{full:boolean,open:Open}){
   return <>
-    {full?<Wire d="M33 160V46H115M115 274H33V160" flow="supply"/>:<>
-      {/* Switching current returns to the midpoint of the split DC link. */}
-      <path d="M33 160V46H115M115 274H33V160" className="idle"/>
-      <Wire d="M115 160V110M115 96V46" flow="top"/>
-      <Wire d="M115 274V224M115 210V160" flow="bottom"/>
+    <Wire d="M33 160V46H115M115 274H33V160" flow={full?'supply':'dcSupply'}/>
+    {!full&&<>
+      <Wire d="M115 160V110M115 96V46" flow="topCap"/>
+      <Wire d="M115 274V224M115 210V160" flow="bottomCap"/>
       <path d="M94 96H136M94 110H136M94 210H136M94 224H136"/>
       <Node x={115} y={46}/><Node x={115} y={160}/><Node x={115} y={274}/>
     </>}
@@ -284,6 +284,8 @@ function currents(model:Props,t:number):CircuitState{
     const {iResonant:tank,iMagnetizing:mag,secondaryBranch:s,bridgeBranch:supply}=x
     const load=model.op.vOut/model.state.llc.rLoadOhm
     const amps:Record<string,number>={tank,mag,primary:tank-mag,d1:Math.max(0,s),d2:Math.max(0,-s),
+      // Both capacitor paths point upwards, opposite to the charging current.
+      dcSupply:x.dcSupply,topCap:x.q1Branch-x.dcSupply,bottomCap:x.q2Branch-x.dcSupply,
       supply,top:x.q1Branch,bottom:x.q2Branch,
       load,rectified:Math.abs(s),cap:Math.abs(s)-load}
     ;[x.q1Branch,x.q2Branch,x.q3Branch,x.q4Branch].forEach((current,i)=>{
@@ -325,6 +327,8 @@ export function PcbSchematic(props:Props) {
   const [part,open]=useState<Part>()
   const {phase,playing,play,slow,setSlow,seek}=usePhase()
   const circuit=currents(props,phase)
+  const report=useContext(ReportStage)
+  useLayoutEffect(()=>report(circuit.description),[report,circuit.description])
   const svg=useRef<SVGSVGElement>(null)
   const half=props.lab==='pfc'&&state.pfc.mode!=='rectifier'?props.half:phase%1<0.5?1:-1
   const bad=props.lab==='llc'?props.op.phaseDeg<=0:props.lab==='pfc'&&props.op.pf<0.9

@@ -1,12 +1,20 @@
+import {TermTip} from '../components/TermTip'
 import { useLayoutEffect, useRef } from 'react'
 import { useProbes } from '../components/Microscope'
 import { defaultPfc, simulatePfc, type PfcInput, type PfcMode } from '../engine/pfc'
 import { Monitor, Slider, Telemetry, Theory, Toggle, Tuning, type LabProps } from '../components/LabControls'
 import { PcbSchematic } from '../components/PcbSchematic'
-import { Oscilloscope } from '../components/Oscilloscope'
+import { Oscilloscope, type Channel } from '../components/Oscilloscope'
 
 const modes:PfcMode[]=['rectifier','boost-ccm','boost-crm','totem-pole']
 const titles=['桥式整流 · 无 PFC','Boost PFC · CCM','Boost PFC · CrM','图腾柱无桥 PFC']
+export function lineBusChannel(pfc:PfcInput,op:ReturnType<typeof simulatePfc>):Channel{
+  // vBusRipple is the absolute capacitor voltage in both bridge and active models.
+  // Only the display reference changes, never the sampled voltages.
+  const reference=pfc.mode==='rectifier' ? (op.minBus+op.maxBus)/2 : pfc.vBusTarget
+  return {label:'Vbulk',unit:'V',data:op.waveforms.map(x=>x.vBusRipple),reference,enabled:false}
+}
+
 function SyncPfcChannels({mode}:{mode:PfcMode}){
   const {active,choose}=useProbes()
   const previous=useRef(mode)
@@ -58,7 +66,7 @@ export function pfcLab({state,level,update,reset,cause,half,setHalf}:LabProps){
           ...(index?[{label:'IL',unit:'A',data:s.map(x=>x.inductorBranch)},
             {label:'IQ',unit:'A',data:s.map(x=>x.iSwitch)},
             {label:'ID',unit:'A',data:s.map(x=>x.iRectifier)}]:[]),
-          {label:'Vbulk',unit:'V',center:true,data:s.map(x=>x.vBulk)},
+          {label:'Vbulk',unit:'V',center:true,reference:index?pfc.vBusTarget:(op.minBus+op.maxBus)/2,data:s.map(x=>x.vBulk)},
           {label:'Vin',unit:'V',data:s.map(x=>x.vIn)},
           {label:'Iin',unit:'A',data:s.map(x=>x.iIn)},
         ]}/></>}
@@ -70,7 +78,7 @@ export function pfcLab({state,level,update,reset,cause,half,setHalf}:LabProps){
             {label:'IL+',unit:'A',data:w.map(x=>x.iInductorEnvelopeHigh),enabled:false},
             {label:'IL−',unit:'A',data:w.map(x=>x.iInductorEnvelopeLow),enabled:false},
           ]:[]),
-          {label:'Vbulk',unit:'V',data:w.map(x=>x.vBusRipple),center:true,enabled:false},
+          lineBusChannel(pfc,op),
         ]}/>}
       />,
     panel:<>
@@ -94,8 +102,10 @@ export function pfcLab({state,level,update,reset,cause,half,setHalf}:LabProps){
       </Telemetry>
       <Theory level={level} title="功率因数与谐波"
         math="PF=\frac{P_{in}}{V_{rms} I_{rms}},\quad THD=\frac{\sqrt{\sum_{n\ge2} I_n^2}}{I_1}"
-        detail={['电容只在输入峰值附近充电，电流尖峰抬高 RMS。','CCM 指令下轻载可能进入断续模式，观察 IL 下包络。','CrM 每周期电流回到零，开关频率随工频相位改变。','省去整流桥两只二极管的导通压降，低压大电流时收益更高。'][index]}
-        description={index?'PFC 像水泵，随水压变化调整抽水节奏。母线电容像水塔里的蓄水池，进水少时也能稳定供水。':'储能电容像水箱，只在电压高于水位时补充电荷，因此电流集中在波峰附近。'}/>
+        detail={<>{['电容只在输入峰值附近充电，电流尖峰抬高 RMS。','CCM 指令下轻载可能进入断续模式，观察 IL 下包络。','CrM 每周期电流回到零，开关频率随工频相位改变。','省去整流桥两只二极管的导通压降，低压大电流时收益更高。'][index]} 比较 <TermTip id="THD"/> 时使用同一工频周期，I₁ 为基波有效值。{index!==0&&<>升压目标需超过交流峰值 {(pfc.vacRms*Math.SQRT2).toFixed(1)} V，低线满载还要校核峰值电流。</>}</>}
+        description={index?<><TermTip id="PFC"/> 让输入电流跟着电网电压起伏，同时把 <TermTip id="Vbulk"/> 稳在目标附近。</>:<>整流桥把交流变成单向脉冲，电容靠储存的能量维持 <TermTip id="Vbulk"/>。</>}
+        cycle={index?<>{index===3?<><TermTip id="图腾柱"/> 的慢桥臂选方向，快桥臂交替储能和送电。</>:<>看 <TermTip id="Vgs"/>，高电平时开关导通，电感储能。关断时电感通过 D5 给母线送电。</>}{index===2&&<>在 <TermTip id="CrM"/> 下，IL 刚回零就重新储能。</>}</>:<>输入电压绝对值足够高时，一对二极管导通补电。波峰过后整流桥截止，电容继续供电。</>}
+        tip={index?<>固定输出功率，切换拓扑看 <TermTip id="PF"/> 和 <TermTip id="THD"/>。电流越接近同相正弦越好，PF 高也要单独看效率。</>:<>拉高功率看充电脉冲。电流集中在波峰附近，即使电压很平稳，<TermTip id="THD"/> 也可能很高。</>}/>
     </>
   }
 }
