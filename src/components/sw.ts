@@ -9,14 +9,16 @@ void self.skipWaiting()
 clientsClaim()
 cleanupOutdatedCaches()
 
-// Register before precaching so / and /index.html never take the cache-first route.
+const offlinePage = new URL('./index.html', self.location.href).href
+
+// Register before precaching so navigations stay network-first.
 registerRoute(new NavigationRoute(async ({request}) => {
   try {
     const response = await fetch(request, {cache:'no-store'})
     if (response.status < 500) return response
-    return await matchPrecache('/index.html') ?? response
+    return await matchPrecache(offlinePage) ?? response
   } catch {
-    return await matchPrecache('/index.html') ?? Response.error()
+    return await matchPrecache(offlinePage) ?? Response.error()
   }
 }))
 
