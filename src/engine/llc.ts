@@ -83,7 +83,7 @@ export function operatingPoint(input: LlcInput) {
 export function simulateLlc(input: LlcInput) {
   range('vInDc', input.vInDc, 340, 420)
   const op = operatingPoint(input)
-  const { q, k, fn, gain, amplitude, iPeak, phaseDeg, z0 } = op
+  const { q, k } = op
   const curves = [...new Set([0.2, 0.5, 0.8, q])].map(q => ({
     q, points: samples(240, t => {
       const fn = 0.1 + t * 2.4
@@ -95,14 +95,63 @@ export function simulateLlc(input: LlcInput) {
     const fn = boundaryFn(q, k)
     return {q, fn, gain: fhaGain(fn, q, k)}
   })
-  const lag = Math.atan2(q * (fn - 1 / fn), 1 + (1 - 1 / fn ** 2) / k)
-  const waveforms = samples(256, t => {
-    const angle = t * tau
-    const iResonant = iPeak * Math.sin(angle - phaseDeg * tau / 360)
-    const iMagnetizing = -4 * amplitude * gain * Math.cos(angle - lag) / (Math.PI * z0 * k * fn)
-    return { timeUs: t * 1000 / input.fswKhz,
-      vBridge: t < 0.5 || t === 1 ? amplitude : -amplitude, // AC coupled
-      iResonant, iMagnetizing, iSecondary: (iResonant - iMagnetizing) * input.turnsRatioN }
+  const waveforms = samples(256, t => ({...getLlcPhaseState(input,op,t),timeUs:t*1000/input.fswKhz}))
+  // Resolve the 50 ns turn-on edge even at the lowest switching frequency.
+  const switching = samples(1024,t => getLlcPhaseState(input,op,t))
+  const overlapZone = (['Q1','Q2'] as const).map((gate,i)=>{
+    const startUs = i*500/input.fswKhz + (op.zvs?0:deadTimeUs)
+    return {gate,startUs,endUs:startUs+(op.zvs?deadTimeUs:edgeUs),zvs:op.zvs}
   })
-  return { ...op, curves, boundary, waveforms }
+  return { ...op, curves, boundary, waveforms, switching, overlapZone }
+}
+
+export const deadTimeUs = 0.15
+export const edgeUs = 0.05
+export function getLlcPhaseState(input:LlcInput, op:ReturnType<typeof operatingPoint>, phase01:number) {
+  const t = range('phase',phase01,0,1)%1
+  const { q,k,fn,gain,amplitude,iPeak,phaseDeg,z0 } = op
+  const lag = Math.atan2(q*(fn-1/fn),1+(1-1/fn**2)/k)
+  const angle = t*tau
+  const phi = phaseDeg*tau/360
+  const iResonant = iPeak*Math.sin(angle-phi)
+  const iMagnetizing = -4*amplitude*gain*Math.cos(angle-lag)/(Math.PI*z0*k*fn)
+  const primary = iResonant-iMagnetizing
+  const secondaryBranch = primary*input.turnsRatioN
+  const vBulk = input.vInDc
+  const positive = t<0.5
+  const us = (t%0.5)*1000/input.fswKhz
+  const deadTime = us<deadTimeUs
+  // Constant commutation current approximation, matching operatingPoint's Coss criterion.
+  const slew = Math.max(0,iPeak*Math.sin(phi))/(300e-6*vBulk)
+  const residual = op.zvs ? 0 : Math.max(0,1-slew*deadTimeUs)
+  const remaining = deadTime ? Math.max(0,1-slew*us)
+    : residual*Math.max(0,1-(us-deadTimeUs)/edgeUs)
+  const vdsQ1 = vBulk*(positive?remaining:1-remaining)
+  const q1On = !deadTime && positive
+  const q2On = !deadTime && !positive
+  const hardSwitchWarning = !deadTime && remaining>0
+  const zvsTransition = deadTime && op.zvs
+  const full = input.topology==='full-bridge'
+  const commutating = deadTime && slew>0 && remaining>0
+  const upper = deadTime ? iResonant<0 : positive
+  // Positive from the active DC link into the tank. In the half bridge
+  // each half-cycle closes through one of the split bus capacitors.
+  const supply = upper ? iResonant : -iResonant
+  const name = deadTime ? !op.zvs?'死区 · 换流电荷不足':remaining?'死区 · 电流给开关电容换流':'ZVS · 体二极管续流'
+    : (positive ? full?'Q1 + Q4':'Q1' : full?'Q2 + Q3':'Q2')+' ON'
+  const l = Math.sin(angle-phi)**2
+  const c = Math.cos(angle-phi)**2
+  return {
+    name, description:name+(hardSwitchWarning?' · Vds 未归零，硬开关损耗！':
+      deadTime?' · 两管均 OFF':(supply<0?' · 能量回送母线':' · 谐振腔传能')+(primary>0?' · D1 导通':' · D2 导通')),
+    q1On,q2On,commutating,deadTime,zvsTransition,hardSwitchWarning,
+    overlapZone:hardSwitchWarning?'hard':zvsTransition?'zvs':'none',
+    vgsQ1:q1On?12:0, vgsQ2:q2On?12:0, vdsQ1, vdsQ2:vBulk-vdsQ1,vBulk,
+    vBridge:positive?amplitude:-amplitude, iResonant,iMagnetizing,iSecondary:Math.abs(secondaryBranch),
+    bridgeBranch:supply, tankBranch:iResonant, magnetizingBranch:iMagnetizing, secondaryBranch,
+    q1Branch:upper?iResonant:0, q2Branch:upper?0:-iResonant,
+    q3Branch:full && !upper ? -iResonant:0, q4Branch:full && upper ? iResonant:0,
+    inductorEnergy01:l, capacitorEnergy01:c, tankEnergy01:(l+c/fn**2)/Math.max(1,1/fn**2),
+    bulkLevel01:(vBulk/420)**2,
+  }
 }

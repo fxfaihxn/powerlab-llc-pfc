@@ -1,10 +1,10 @@
-import { defaultLlc, operatingPoint, simulateLlc, type LlcInput } from '../engine/llc'
+import { deadTimeUs, defaultLlc, operatingPoint, simulateLlc, type LlcInput } from '../engine/llc'
 import { Monitor, Slider, Telemetry, Theory, Toggle, Tuning, type LabProps } from '../components/LabControls'
 import { PcbSchematic } from '../components/PcbSchematic'
 import { Oscilloscope } from '../components/Oscilloscope'
 import { GainCurveChart } from '../components/GainCurveChart'
 
-export function llcLab({state,level,update,reset}:LabProps) {
+export function llcLab({state,level,update,reset,cause}:LabProps) {
   const {llc}=state
   const op=simulateLlc(llc)
   const full=llc.topology==='full-bridge'
@@ -13,35 +13,31 @@ export function llcLab({state,level,update,reset}:LabProps) {
   const adjust=(patch:Partial<LlcInput>)=>update({llc:{...llc,...patch}})
   const tune=(fswKhz:number)=>adjust({fswKhz})
   const preset=(fswKhz:number,rLoadOhm=3)=>update({llc:{...defaultLlc,topology:llc.topology,fswKhz,rLoadOhm}})
-  const w=op.waveforms
+  const w=op.switching
   const period=1000/llc.fswKhz
-  // Low-side switch Vds is the pole voltage, not the AC-coupled tank excitation.
-  const deadTimeUs=0.15
   const commutation=-w[0].iResonant
   const required=2*150e-12*llc.vInDc/(deadTimeUs*1e-6)
-  // Constant-current Coss transition during dead time; hard clamp on turn-on.
-  const vds=w.map((x,i)=>{
-    const elapsed=(i%128)*period/256
-    const fraction=elapsed>=deadTimeUs?1:Math.max(0,Math.min(1,elapsed/deadTimeUs*commutation/required))
-    return llc.vInDc*(x.vBridge>0?fraction:1-fraction)
-  })
   const compare=(p:typeof halfOp)=>(p.iPeak/Math.SQRT2).toFixed(2)+' A / '+p.loss.toFixed(1)+' W'
   return {
-    canvas:<Monitor
+    canvas:<Monitor initial={['Vgs(Q1)','Vds(Q1)','Ir']} period={4000*100/llc.fswKhz}
       pcb={<PcbSchematic key={llc.topology} lab="llc" state={state} op={op} level={level}
         title={'LLC '+(full?'全桥':'半桥')+'谐振变换器'}
         action={<Toggle labels={['半桥 LLC','全桥 LLC']} selected={+full}
           change={i=>adjust({topology:i?'full-bridge':'half-bridge'})}/>}/>}
       scope={<Oscilloscope title="实时波形" info={llc.fswKhz+' kHz · '+op.phaseDeg.toFixed(1)+'°'} duration={period}
-        unit="μs" deadTime={deadTimeUs} channels={[
-          {label:'Vds',unit:'V',data:vds,center:true},
+        unit="μs" linked zones={op.overlapZone} channels={[
+          {label:'Vgs(Q1)',unit:'V',data:w.map(x=>x.vgsQ1)},
+          {label:'Vds(Q1)',unit:'V',data:w.map(x=>x.vdsQ1)},
           {label:'Ir',unit:'A',data:w.map(x=>x.iResonant)},
+          {label:'Vbulk',unit:'V',center:true,data:w.map(x=>x.vBulk)},
+          {label:'Vgs(Q2)',unit:'V',data:w.map(x=>x.vgsQ2)},
+          {label:'Vds(Q2)',unit:'V',data:w.map(x=>x.vdsQ2)},
           {label:'Im',unit:'A',data:w.map(x=>x.iMagnetizing)},
-          {label:'Is',unit:'A',data:w.map(x=>x.iSecondary),enabled:false},
+          {label:'Isec',unit:'A',data:w.map(x=>x.iSecondary)},
         ]}/>}
       chart={<GainCurveChart op={op} tune={tune}/>}/>,
     panel:<>
-      <Tuning reset={reset} presets={{
+      <Tuning cause={cause} reset={reset} presets={{
         '谐振点 ZVS':()=>preset(100),'升压增益':()=>preset(85),
         '轻载上飘':()=>preset(210,32),'容性失谐':()=>preset(50),
       }}>
@@ -63,7 +59,7 @@ export function llcLab({state,level,update,reset}:LabProps) {
       <Theory level={level} title="基波等效分析 · FHA"
         math="M=\frac{1}{\sqrt{[1+\frac{1}{k}(1-f_n^{-2})]^2+Q^2(f_n-f_n^{-1})^2}}"
         detail={'fₙ = fs / fr，Q = √(Lr / Cr) / Rac。'+(op.phaseDeg<=0?'电流超前，换流方向不满足 ZVS。':'感性区还需足够电流完成死区换流。')}
-        description="像推秋千一样，频率接近谐振点时，能量传递顺畅。把频率调到感性区，再观察换流电流是否足够。"/>
+        description="顺着秋千的节奏推，传能更轻松。死区里让电流先把 Vds 降到零，再开通 MOS，就能减少开通损耗。"/>
     </>
   }
 }

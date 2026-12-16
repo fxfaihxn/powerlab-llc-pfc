@@ -1,4 +1,4 @@
-import { range, samples, tau } from './math'
+import { clamp, range, samples, tau } from './math'
 
 export type PfcMode = 'rectifier' | 'boost-ccm' | 'boost-crm' | 'totem-pole'
 export interface PfcInput {
@@ -136,18 +136,77 @@ export function simulatePfc(p: PfcInput) {
         capacitor: output - p.powerOut / vBusRipple, load: p.powerOut / vBusRipple} }
   })
   const ref = waveforms[count / 8] // local switching cycle at 45° line angle
-  const switching = passive ? [] : samples(128, t => {
-    const u = t / ref.fraction
-    const on = u < ref.duty
-    const ramp = on ? u / ref.duty : Math.max(0, (1 - u) / (1 - ref.duty))
-    const iInductor = ref.iInductorEnvelopeLow + ramp * (ref.iInductorEnvelopeHigh - ref.iInductorEnvelopeLow)
-    return { timeUs: 1000 * t / ref.fswKhz, iInductor, iSwitch: on ? iInductor : 0,
-      iRectifier: on ? 0 : iInductor }
-  })
+  const cycleState = {ref, waveforms, minBus, maxBus, iPeak}
+  const switching = samples(passive ? count : 200, t => ({
+    ...getPfcPhaseState(p, cycleState, t),
+    timeUs: passive ? 1e6*t/p.freqLine : 1000*t/ref.fswKhz,
+  }))
   const fundamental2 = 2 * (sin ** 2 + cos ** 2)
   return { pf: Math.min(1, watts / (p.vacRms * Math.sqrt(rms2))),
     thd: 100 * Math.sqrt(Math.max(0, rms2 / fundamental2 - 1)), iPeak, deltaIL,
     deltaVBus: maxBus - minBus, minBus, maxBus, powerIn: watts,
     conductionLoss: passive ? watts - p.powerOut : conductionLoss, switchingLoss,
-    efficiency: 100 * p.powerOut / watts, waveforms, switching }
+    efficiency: 100 * p.powerOut / watts, waveforms, ref, switching }
+}
+
+type LinePoint = {
+  vIn:number, iIn:number, vBusRipple:number, fraction:number, duty:number, fswKhz:number,
+  iInductorEnvelopeHigh:number, iInductorEnvelopeLow:number
+}
+
+// Signed branch currents in A. Positive capacitor current enters the positive plate.
+export function getPfcPhaseState(p:PfcInput, result:{
+  waveforms:LinePoint[], ref:LinePoint, minBus:number, maxBus:number, iPeak:number
+}, phase01:number) {
+  const t = range('phase', phase01, 0, 1) % 1
+  const passive = p.mode === 'rectifier'
+  const totem = p.mode === 'totem-pole'
+  const a = passive ? result.waveforms[Math.floor(t*count)] : result.ref
+  const {fraction, duty, iInductorEnvelopeLow:low, iInductorEnvelopeHigh:high} = a
+  const end = duty*fraction
+  const on = !passive && t < end
+  const ramp = on ? t/end : Math.max(0,(fraction-t)/(fraction-end))
+  const iInductor = passive ? Math.abs(a.iIn) : low + (high-low)*ramp
+  const iSwitch = on ? iInductor : 0
+  const iRectifier = on ? 0 : iInductor
+  // 80 ns non-overlap. During blanking the upper body diode carries positive IL.
+  const blank = totem ? Math.min(80e-6*a.fswKhz,(1-end)/2) : 0
+  const qhOn = totem && t >= end+blank && t < Math.min(fraction,1-blank)
+  const qlOn = totem && on
+  const deadTime = totem && !qhOn && !qlOn && (t < end+blank || t >= 1-blank)
+  const loadBranch = p.powerOut/a.vBusRipple
+  // Integrate the falling current ramp, including the load during the on interval.
+  const elapsed = Math.max(0,Math.min(t,fraction)-end)
+  const charge = elapsed*(high+iRectifier)/2 - loadBranch*t
+  const capBranch = iRectifier-loadBranch
+  const capChargeSign = capBranch > 0 ? 1 : -1
+  // Magnify the local ripple between the on-time valley and off-time peak.
+  const fall = (high-low)/(fraction-end)
+  const peakAt = Math.max(0,Math.min(fraction-end,(high-loadBranch)/fall))
+  const rise = peakAt*(high-loadBranch-fall*peakAt/2)
+  // At very low CrM frequencies the small-ripple approximation breaks down.
+  // Scale the whole cycle together, preserving charge/discharge slopes and extrema.
+  const valley = -loadBranch*end
+  const final = (fraction-end)*(high+low)/2-loadBranch
+  const maxCharge = Math.max(-valley, Math.abs(valley+rise), Math.abs(final))
+  const limit = 0.2*p.vBusTarget
+  const ripple = charge/Math.max(busCapF*a.fswKhz*1000, maxCharge/limit)
+  const vBulk = passive ? a.vBusRipple : Math.max(10, a.vBusRipple+clamp(ripple,-limit,limit))
+  const vdsQ1 = passive || on ? 0 : t >= fraction ? Math.min(vBulk,Math.abs(a.vIn)) : vBulk
+  const level = passive ? (vBulk-result.minBus)/(result.maxBus-result.minBus || 1)
+    : (charge+loadBranch*end)/Math.max(rise,loadBranch*end,1e-12)
+  const name = passive ? (iRectifier ? '峰值脉冲 · 整流桥导通' : '整流桥截止')
+    : on ? (totem?'下管 Ql':'Q1')+' ON · 电感储能'
+    : !iRectifier ? '断续区 · 电感电流归零'
+    : (totem ? qhOn?'上管 Qh 导通':'死区 · 体二极管续流' : 'Q1 OFF · D1 导通')+' · 电感释能'
+  return {
+    name, description:name+(capBranch>0?' · 母线充电':' · 母线放电供负载'),
+    q1On:on, d1On:!totem && iRectifier>0, qhOn, qlOn, deadTime,
+    vgsQ1:on?12:0, vdsQ1, vgsQh:qhOn?12:0, vdsQh:passive?0:vBulk-vdsQ1,
+    vgsQl:qlOn?12:0, vdsQl:vdsQ1, vBulk, vIn:a.vIn, iIn:passive?a.iIn:iInductor,
+    iInductor, iSwitch, iRectifier, bridgeBranch:totem?0:passive?a.iIn:iInductor,
+    inductorBranch:passive?0:iInductor, switchBranch:iSwitch, diodeBranch:qhOn?0:iRectifier,
+    capChargeSign, capBranch, loadBranch, inductorEnergy01:passive?0:(iInductor/high)**2,
+    bulkLevel01:0.12+0.76*Math.min(1,Math.max(0,level)),
+  }
 }

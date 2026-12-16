@@ -83,7 +83,10 @@ export function simulateCascade(input: CascadeInput) {
   // Final 50 ms spans an integer number of double-line-frequency cycles.
   const stage = simulatePfc({...pfc, vacRms: sagVacRms, powerOut: output + llcLoss})
   const losses = {pfcConduction: stage.conductionLoss, pfcSwitching: stage.switchingLoss, llc: llcLoss}
-  return {waveforms, powerOut: output, powerIn: stage.powerIn, losses,
+  const tail = waveforms.slice(-200)
+  const busError = Math.abs(tail.reduce((sum,x)=>sum+x.bus,0)/tail.length-pfc.vBusTarget)
+  const outputError = Math.max(...tail.map(x=>Math.abs(x.vOut-input.targetVout)))
+  return {waveforms, busError, outputError, powerOut: output, powerIn: stage.powerIn, losses,
     efficiency: 100 * output / stage.powerIn, pfcEfficiency: stage.efficiency,
     llcEfficiency: 100 * output / (output + llcLoss)}
 }

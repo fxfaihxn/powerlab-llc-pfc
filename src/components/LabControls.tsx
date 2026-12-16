@@ -1,31 +1,18 @@
-import { useState, type CSSProperties, type ReactNode } from 'react'
+import { type CSSProperties, type ReactNode } from 'react'
 import { Gauge, Minus, Plus, RotateCcw, SlidersHorizontal } from 'lucide-react'
 import type { LabState } from '../engine/missions'
 import type { Level } from './LayoutShell'
 import { Formula } from './Formula'
 
 export interface LabProps {
+  cause?:string
   state:LabState
   update:(patch:Partial<LabState>)=>void
   level:Level
   reset:()=>void
 }
 
-export function Monitor({pcb,scope,chart,label='增益曲线'}:{
-  pcb:ReactNode,scope:ReactNode,chart:ReactNode,label?:string
-}){
-  const [tab,setTab]=useState(0)
-  return <>
-    <div className={'monitor '+(tab===0?'selected':'')}>{pcb}</div>
-    <div className="charts">
-      <div className={tab===1?'selected':''}>{scope}</div>
-      <div className={tab===2?'selected':''}>{chart}</div>
-    </div>
-    <div className="view-switch segments">
-      {['电路动画','示波器',label].map((name,i)=><button key={name} aria-pressed={tab===i} onClick={()=>setTab(i)}>{name}</button>)}
-    </div>
-  </>
-}
+export {Monitor} from './Microscope'
 
 export function Toggle({labels,selected,change}:{labels:string[],selected:number,change:(i:number)=>void}){
   return <div className="switches">{labels.map((text,i)=>
@@ -47,11 +34,12 @@ export function Slider({label,value,min,max,change,unit,step=1}:{
   </div>
 }
 
-export function Tuning({children,presets,reset}:{children:ReactNode,presets:Record<string,()=>void>,reset:()=>void}){
+export function Tuning({children,presets,reset,cause}:{cause?:string,children:ReactNode,presets:Record<string,()=>void>,reset:()=>void}){
   return <article className="glass tuning">
     <h2><SlidersHorizontal/>参数调节 <em>Converter Tuning</em>
       <button aria-label="重置参数" className="icon ml-auto" onClick={reset}><RotateCcw/></button>
     </h2>
+    <p className="cause" role="status">{cause??'拖动滑块观察变化，点亮 TP 探头查看对应波形。'}</p>
     <div className="presets">{Object.entries(presets).map(([label,apply])=>
       <button onClick={apply} key={label}>{label}</button>)}</div>
     {children}
@@ -70,7 +58,7 @@ export function Theory({level,title,math,description,detail}:{
   level:Level,title:string,math:string,description:string,detail:string
 }){
   return <article className="glass theory">
-    <h2>{level==='advanced'?title:'入门直觉'}</h2>
+    <h2>{level==='advanced'?title:'入门直觉 · 生活类比'}</h2>
     {level==='advanced'&&<Formula math={math} block/>}
     <p>{level==='advanced'?detail:description}</p>
   </article>

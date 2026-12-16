@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { Award, CheckCircle2, ChevronRight, RotateCcw, Target, Trophy } from 'lucide-react'
 import { LayoutShell, type Level, type Module } from './components/LayoutShell'
+import { explanation } from './components/Explanation'
 import { defaultCascade } from './engine/cascade'
 import { missions, type Lab, type LabState, type Mission } from './engine/missions'
 import { llcLab } from './pages/LlcLab'
@@ -23,17 +24,21 @@ export default function App(){
   const [level,setLevel]=useState<Level>('advanced')
   const [states,setStates]=useState<Record<Lab,LabState>>({llc:defaultCascade,pfc:defaultCascade,cascade:defaultCascade})
   const [running,setRunning]=useState<Partial<Record<Lab,Mission>>>({})
+  const [causes,setCauses]=useState<Partial<Record<Lab,string>>>({})
+  const [expanded,expand]=useState(false)
   const [done,save]=useState(readCompleted)
   const [storageError,setStorageError]=useState(false)
   const [selected,select]=useState(()=>missions.find(m=>!done.includes(m.id))??missions[0])
 
   function start(m:Mission){
+    expand(false)
+    setCauses({...causes,[m.module]:undefined})
     setStates({...states,[m.module]:m.preset})
     setRunning({...running,[m.module]:m})
     select(m)
     navigate(m.module)
   }
-  const shell={active,onNavigate:navigate,level,onLevel:setLevel}
+  const shell={active,onNavigate:(id:Module)=>{expand(false);navigate(id)},level,onLevel:setLevel}
   const complete=done.length===missions.length
   if(active==='missions'){
     return <LayoutShell {...shell} canvas={<article className="glass course">
@@ -48,7 +53,7 @@ export default function App(){
       <article className="glass briefing">
         <h2><Target/>{selected.title}</h2>
         <p>{selected[level]}</p>
-        <small>初始诊断 · {selected.evaluate(selected.preset).diagnosticHint}</small>
+        <details key={selected.id}><summary>查看提示</summary>{selected.evaluate(selected.preset).diagnosticHint}</details>
         <button className="action" onClick={()=>start(selected)}>{done.includes(selected.id)?'重新挑战':'开始挑战'} · {labels[selected.module]}</button>
         {running[selected.module]===selected&&<button className="action" onClick={()=>navigate(selected.module)}>继续实验</button>}
       </article>
@@ -63,11 +68,13 @@ export default function App(){
   const lab=active
   const state=states[lab]
   const mission=running[lab]
+  const cleared=missions.filter(m=>m.module===lab).every(m=>done.includes(m.id))
   const suggested=mission??missions.find(m=>m.module===lab&&!done.includes(m.id))??missions.find(m=>m.module===lab)!
   const result=mission?.evaluate(state)
   const next=missions.find(m=>!done.includes(m.id))
   function update(patch:Partial<LabState>){
     const changed={...state,...patch}
+    setCauses({...causes,[lab]:explanation(lab,state,changed)})
     setStates({...states,[lab]:changed})
     if(mission&&!done.includes(mission.id)&&mission.evaluate(changed).passed){
       const ids=[...done,mission.id]
@@ -76,8 +83,13 @@ export default function App(){
       catch{setStorageError(true)}
     }
   }
-  const {canvas,panel}=labs[lab]({state,level,update,reset:()=>update(mission?.preset??defaultCascade)})
-  return <LayoutShell {...shell} canvas={canvas} console={<>
+  const {canvas,panel}=labs[lab]({state,cause:causes[lab],level,update,reset:()=>update(mission?.preset??defaultCascade)})
+  return <LayoutShell {...shell} canvas={canvas} mini={mission&&result&&<div className="mini-progress">
+    <button aria-expanded={expanded} onClick={()=>expand(!expanded)}>
+      <Target/>{mission.title}<b>{result.progress}%</b>{expanded?'收起':'查看提示'}
+    </button>
+    {expanded&&<p>{result.diagnosticHint}</p>}
+  </div>} console={<>
     {panel}
     <article className="glass tracker">
       <h2><Target/>关卡 {missions.indexOf(suggested)+1} · {suggested.title}
@@ -86,11 +98,14 @@ export default function App(){
       </h2>
       <progress max={100} value={result?.progress??(done.includes(suggested.id)?100:0)}/>
       <div>
-        <p>{result?.diagnosticHint??suggested[level]}</p>
-        {!mission?<button className="action" onClick={()=>start(suggested)}>开始挑战</button>:
+        <p>{result?.passed?'目标已达成 ✓':suggested[level]}</p>
+        {cleared&&(!mission||result?.passed)?<button className="action" onClick={()=>navigate(next?.module??'missions')}>
+          本模块已全部通关 ✓ · {next?'前往下一模块':'查看徽章'}
+        </button>:!mission?<button className="action" onClick={()=>start(suggested)}>开始挑战</button>:
           result?.passed?<button className="action" onClick={()=>next?start(next):navigate('missions')}>{next?'下一关':'查看徽章'}</button>:
           <button className="action" onClick={()=>navigate('missions')}>查看目标</button>}
       </div>
+      {mission&&result&&!result.passed&&<details key={mission.id}><summary>查看提示</summary>{result.diagnosticHint}</details>}
       {storageError&&<small>当前进度未能写入本地存储</small>}
     </article>
   </>}/>

@@ -36,7 +36,7 @@ export const missions: readonly Mission[] = [
   },
   {
     id: 'bridgeless', module: 'pfc', title: '省下整流桥损耗',
-    beginner: '改用图腾柱，观察效率提升。',
+    beginner: '试着减少整流过程中白白消耗的电能，让效率提升至少 1.2 个百分点。',
     advanced: '与同工况 CCM 相比，效率至少提升 1.2 个百分点。',
     preset: {...defaultCascade, pfc: {...pfc}},
     evaluate({pfc}) {
@@ -47,7 +47,7 @@ export const missions: readonly Mission[] = [
   },
   {
     id: 'zvs', module: 'llc', title: '找到 ZVS 甜蜜点',
-    beginner: '提高开关频率让绿色 ZVS 亮起，同时把电压增益稳在 0.95–1.05（效率 ≥ 96%）。',
+    beginner: '调整参数让绿色 ZVS 亮起，同时把电压增益稳在 0.95–1.05（效率 ≥ 96%）。',
     advanced: '实现 ZVS，保持增益在 0.95 至 1.05 之间，效率至少 96%。',
     preset: {...defaultCascade, llc: {...llc, fswKhz: 50}},
     evaluate({llc}) {
@@ -62,7 +62,7 @@ export const missions: readonly Mission[] = [
   },
   {
     id: 'drift', module: 'llc', title: '排查轻载频率上飘',
-    beginner: '保持轻载，降低频率，恢复输出电压。',
+    beginner: '保持轻载，让电压增益回到 1 附近。',
     advanced: '在 Q < 0.15 的轻载下，退出上飘区并将增益恢复至 1 ± 3%。',
     preset: {...defaultCascade, llc: {...llc, fswKhz: 210, rLoadOhm: 32}},
     evaluate({llc}) {
@@ -75,15 +75,15 @@ export const missions: readonly Mission[] = [
   {
     id: 'ride-through', module: 'cascade', title: '输入跌落稳压',
     beginner: '输入电压跌落后，让母线回到 400 V，输出保持 48 V。',
-    advanced: '在输入跌至 110 V 以下或等于 110 V 时，末段母线均值误差小于 2 V，输出瞬时误差小于 1 V。',
+    advanced: '母线目标设为 400 V，输出目标为 48 V。输入跌至 110 V 或以下时，末段母线均值误差小于 2 V，输出瞬时误差小于 1 V。',
     preset: {...defaultCascade, pfc: {...pfc, vBusTarget: 380}},
     evaluate(state) {
       if (state.pfc.mode === 'rectifier') return result(false, 0, '启用有源 PFC。')
-      const tail = simulateCascade(state).waveforms.slice(-200)
-      const error = Math.abs(tail.reduce((sum, x) => sum + x.bus, 0) / tail.length - 400)
-      const peak = Math.max(...tail.map(x => Math.abs(x.vOut - 48)))
+      const {busError:error,outputError:peak} = simulateCascade(state)
       const sag = state.sagVacRms <= 110 && state.sagVacRms < state.pfc.vacRms
-      return result(sag && error < 2 && peak < 1, 100 - error * 4 - peak * 10,
+      const targetGap = Math.abs(state.pfc.vBusTarget-400) + Math.abs(state.targetVout-48)
+      return result(sag && targetGap === 0 && error < 2 && peak < 1,
+        100 - (targetGap + error) * 4 - peak * 10,
         sag ? '调节 PFC 母线目标值至 400 V，查看稳态输出。' : '把跌落后的输入电压调至 110 V 或更低。')
     },
   },

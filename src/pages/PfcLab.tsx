@@ -1,3 +1,5 @@
+import { useLayoutEffect, useRef } from 'react'
+import { useProbes } from '../components/Microscope'
 import { defaultPfc, simulatePfc, type PfcInput, type PfcMode } from '../engine/pfc'
 import { Monitor, Slider, Telemetry, Theory, Toggle, Tuning, type LabProps } from '../components/LabControls'
 import { PcbSchematic } from '../components/PcbSchematic'
@@ -5,7 +7,21 @@ import { Oscilloscope } from '../components/Oscilloscope'
 
 const modes:PfcMode[]=['rectifier','boost-ccm','boost-crm','totem-pole']
 const titles=['桥式整流 · 无 PFC','Boost PFC · CCM','Boost PFC · CrM','图腾柱无桥 PFC']
-export function pfcLab({state,level,update,reset}:LabProps){
+function SyncPfcChannels({mode}:{mode:PfcMode}){
+  const {active,choose}=useProbes()
+  const previous=useRef(mode)
+  useLayoutEffect(()=>{
+    if(previous.current===mode)return
+    previous.current=mode
+    const totem=mode==='totem-pole'
+    const mapped=active.map(label=>label.replace(/Q[1hl]/,totem?'Ql':'Q1'))
+    const available=mode==='rectifier'?mapped.filter(label=>['Vbulk','Vin','Iin'].includes(label)):mapped
+    choose(available.length?[...new Set(available)]:['Vbulk','Iin'])
+  },[mode,active,choose])
+  return null
+}
+
+export function pfcLab({state,level,update,reset,cause}:LabProps){
   const {pfc}=state
   const op=simulatePfc(pfc)
   const index=modes.indexOf(pfc.mode)
@@ -17,10 +33,31 @@ export function pfcLab({state,level,update,reset}:LabProps){
   const w=op.waveforms,s=op.switching
   const duration=1000/pfc.freqLine
   return {
-    canvas:<Monitor label={index?'开关周期':'母线纹波'}
+    canvas:<Monitor scopeName={index?'开关周期':'整流脉冲'} label="工频波形"
+      period={index?Math.max(1800,Math.min(9000,400000/op.ref.fswKhz)):6000}
+      initial={index===3?['Vgs(Ql)','Vds(Ql)','IL']:index?['Vgs(Q1)','Vds(Q1)','IL']:['Vbulk','Iin']}
       pcb={<PcbSchematic state={state} op={op} lab="pfc" level={level} title={titles[index]}
         action={<Toggle labels={['无 PFC','Boost CCM','Boost CrM','图腾柱']} selected={index} change={i=>adjust({mode:modes[i]})}/>}/>}
-      scope={<Oscilloscope title="工频波形" duration={duration} unit="ms" info={pfc.freqLine+' Hz · PF '+op.pf.toFixed(3)}
+      scope={<><SyncPfcChannels mode={pfc.mode}/><Oscilloscope linked title={index?'开关周期':'整流脉冲'} duration={index?s.at(-1)!.timeUs:duration}
+        unit={index?'μs':'ms'} info={index?op.ref.fswKhz.toFixed(1)+' kHz · 工频 45°':'无 PFC'}
+        channels={[
+          ...(index===3?[
+            {label:'Vgs(Ql)',unit:'V',data:s.map(x=>x.vgsQl)},
+            {label:'Vds(Ql)',unit:'V',data:s.map(x=>x.vdsQl)},
+            {label:'Vgs(Qh)',unit:'V',data:s.map(x=>x.vgsQh)},
+            {label:'Vds(Qh)',unit:'V',data:s.map(x=>x.vdsQh)},
+          ]:index?[
+            {label:'Vgs(Q1)',unit:'V',data:s.map(x=>x.vgsQ1)},
+            {label:'Vds(Q1)',unit:'V',data:s.map(x=>x.vdsQ1)},
+          ]:[]),
+          ...(index?[{label:'IL',unit:'A',data:s.map(x=>x.iInductor)},
+            {label:'IQ',unit:'A',data:s.map(x=>x.iSwitch)},
+            {label:'ID',unit:'A',data:s.map(x=>x.iRectifier)}]:[]),
+          {label:'Vbulk',unit:'V',center:true,data:s.map(x=>x.vBulk)},
+          {label:'Vin',unit:'V',data:s.map(x=>x.vIn)},
+          {label:'Iin',unit:'A',data:s.map(x=>x.iIn)},
+        ]}/></>}
+      chart={<Oscilloscope key={index===0?'passive':'active'} syncPhase={!index} events={index?[[duration/8,'45°']]:[]} title="工频波形" duration={duration} unit="ms" info={pfc.freqLine+' Hz · PF '+op.pf.toFixed(3)}
         channels={[
           {label:'Vin',unit:'V',data:w.map(x=>x.vIn)},
           {label:'Iin',unit:'A',data:w.map(x=>x.iIn)},
@@ -28,17 +65,11 @@ export function pfcLab({state,level,update,reset}:LabProps){
             {label:'IL+',unit:'A',data:w.map(x=>x.iInductorEnvelopeHigh),enabled:false},
             {label:'IL−',unit:'A',data:w.map(x=>x.iInductorEnvelopeLow),enabled:false},
           ]:[]),
-          {label:'Vbus',unit:'V',data:w.map(x=>x.vBusRipple),center:true,enabled:false},
+          {label:'Vbulk',unit:'V',data:w.map(x=>x.vBusRipple),center:true,enabled:false},
         ]}/>}
-      chart={index?<Oscilloscope title="开关周期" duration={s.at(-1)!.timeUs} unit="μs"
-        info={(1000/s.at(-1)!.timeUs).toFixed(1)+' kHz · 45°'} channels={[
-          {label:'IL',unit:'A',data:s.map(x=>x.iInductor)},
-          {label:'IQ',unit:'A',data:s.map(x=>x.iSwitch)},
-          {label:'ID',unit:'A',data:s.map(x=>x.iRectifier)},
-        ]}/>:<Oscilloscope title="母线电压" duration={duration} unit="ms" info={2*pfc.freqLine+' Hz'}
-          channels={[{label:'Vbus',unit:'V',center:true,data:w.map(x=>x.vBusRipple)}]}/>}/>,
+      />,
     panel:<>
-      <Tuning reset={reset} presets={{
+      <Tuning cause={cause} reset={reset} presets={{
         '无 PFC 畸变':()=>preset('rectifier'),'220V 满载':()=>preset('boost-ccm',3000),
         'CrM 临界':()=>preset('boost-crm'),'图腾柱高效':()=>preset('totem-pole'),
       }}>
@@ -59,7 +90,7 @@ export function pfcLab({state,level,update,reset}:LabProps){
       <Theory level={level} title="功率因数与谐波"
         math="PF=\frac{P_{in}}{V_{rms} I_{rms}},\quad THD=\frac{\sqrt{\sum_{n\ge2} I_n^2}}{I_1}"
         detail={['电容只在输入峰值附近充电，电流尖峰抬高 RMS。','CCM 指令下轻载可能进入断续模式，观察 IL 下包络。','CrM 每周期电流回到零，开关频率随工频相位改变。','省去整流桥两只二极管的导通压降，低压大电流时收益更高。'][index]}
-        description={index?'让电流随着电压起伏，避免只在电压最高时集中取电。切换图腾柱，观察整流损耗。':'储能电容像水箱，只在电压高于水位时补充电荷，因此电流集中在波峰附近。'}/>
+        description={index?'PFC 像水泵，随水压变化调整抽水节奏。母线电容像水塔里的蓄水池，进水少时也能稳定供水。':'储能电容像水箱，只在电压高于水位时补充电荷，因此电流集中在波峰附近。'}/>
     </>
   }
 }

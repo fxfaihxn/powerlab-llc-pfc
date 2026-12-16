@@ -117,9 +117,6 @@ small { display:block; color:var(--muted); font-size:12px }
 .drawing .gold path:not(.particles) { filter:drop-shadow(0 0 5px #ffb80099) }
 .particles { stroke:#dcffff; stroke-linecap:round; stroke-dasharray:2 43; stroke-width:4; filter:drop-shadow(0 0 5px var(--cyan)) }
 .gold .particles { stroke:#fff5c6; filter:drop-shadow(0 0 5px var(--gold)) }
-.alert .copper, .alert .gold { color:var(--color-alarm) }
-.alert:not(.paused) .copper { animation:pulse 1.2s ease-in-out infinite alternate }
-@keyframes pulse { from {opacity:.58} to {opacity:1} }
 .hit { fill:transparent; stroke:transparent; cursor:pointer; pointer-events:all }
 .drawing>svg :not(.hit) { pointer-events:none }
 .drawing>svg .hit { pointer-events:all }
@@ -128,7 +125,7 @@ small { display:block; color:var(--muted); font-size:12px }
 .part-info { position:absolute; width:min(340px,91%); inset:50% auto auto 50%; transform:translate(-50%,-50%); padding:14px; z-index:2;
   border:1px solid #40b9cc; border-radius:10px; background:#0d2032f7; color:white; box-shadow:0 16px 70px #000b }
 .part-info p { margin:8px 0 }
-.view-switch,.mini-scope { display:none }
+.view-switch { display:none }
 .readout b { flex-shrink:0 }
 .switches,.presets,.legend { display:flex; gap:6px; align-items:center }
 .switches button,.presets button,.action { border:1px solid #384f63; border-radius:6px; color:#c1d5e6; background:#162333;
@@ -270,11 +267,11 @@ aside .briefing,aside .award { padding:24px }
   dl div { padding:6px 0 }
   dd { font-size:clamp(16px,5.3vw,23px) }
   .tuning { order:-1 }
-  aside .tracker { order:-2; padding:7px 10px; position:sticky; top:0; z-index:2; background:#142534 }
+  aside .tracker { order:-2; padding:7px 10px; background:#142534 }
   .tracker h2 { font-size:13px }
   .tracker progress { margin:5px 0 }
   .tracker .action { padding:5px 8px; font-size:12px }
-  aside:has(.tracker) { gap:8px; scroll-padding-top:108px }
+  aside:has(.tracker) { gap:8px; scroll-padding-top:0 }
   .tuning h2 em { display:none }
   aside .tuning { background:none; border:none; padding:0; box-shadow:none }
   .presets { margin:7px 0; gap:4px }
@@ -296,20 +293,6 @@ aside .briefing,aside .award { padding:24px }
   .course-list b { font-size:16px }
   .course-list small { display:inline; margin-left:10px; font-size:10px }
   .course-list svg { width:17px }
-}
-@media(max-width:520px) and (min-height:800px) {
-  .drawing>svg { inset:30px 0 89px; height:calc(100% - 119px) }
-  .mini-scope { display:flex; align-items:center; gap:10px; position:absolute; bottom:46px; left:10px; right:10px;
-    padding:2px 7px; height:42px; background:#0e1d29a6; border:1px solid #334556; border-radius:7px }
-  .mini-scope small { font:11px var(--font-mono); white-space:nowrap }
-  .mini-scope svg { width:100%; height:100%; min-width:0; filter:drop-shadow(0 0 3px #00eaff70) }
-}
-@media(max-width:520px) and (min-height:641px) {
-  .screen:has(.monitor.selected) { height:min(43dvh, calc(36vw + 219px)) }
-  .screen .pcb>h2 { padding-block:3px }
-}
-@media(max-width:520px) and (min-height:641px) and (max-height:799px) {
-  .screen:has(.monitor.selected) { height:min(43dvh, calc(36vw + 175px)) }
 }
 @media(max-width:370px) {
   .formula { font-size:11px }
@@ -346,71 +329,165 @@ aside .briefing,aside .award { padding:24px }
   nav { grid-area:1/2; justify-content:center }
   nav button { font-size:12px; padding:5px 4px }
   main { padding-top:4px }
-  .screen { margin:0 1%; height:46dvh }
-  .view-switch button { font-size:12px }
-  .pcb { position:relative }
-  .pcb>h2 { position:absolute; top:0; left:0; z-index:2; width:22%; font-size:11px; background:none; border:0; padding:3px }
-  .pcb>h2>.lucide { display:none }
-  .pcb>h2 .icon { flex-shrink:0 }
-  .readout { flex-direction:column; align-items:flex-end; width:22%; left:auto; right:4px; text-align:right; font-size:10px }
-  .readout b { padding:2px 3px }
-  .pcb-foot { left:4px; right:5px; align-items:end; pointer-events:none }
-  .pcb-foot small { margin-bottom:4px }
-  .switches { flex-wrap:wrap }
-  .pcb-foot .switches { display:grid; grid-template-columns:1fr 1fr; gap:3px; width:22%; pointer-events:auto }
-  .pcb-foot .switches button { padding:5px 1px; font-size:10px }
-  .pcb-foot .switches:has(button:nth-child(3)) button { padding-inline:1px }
-  .drawing>svg { inset:0 22%; width:56%; height:100% }
-  .drawing text { font-size:32px }
-  .instrument { display:grid; grid-template-columns:auto 1fr; grid-template-rows:auto 1fr auto; gap:0 5px }
-  .instrument h2 { font-size:12px }
-  .instrument .chart-area,.instrument footer { grid-column:1/-1 }
-  .instrument footer { font-size:10px }
-  .instrument .legend { font-size:10px }
-  .instrument h2 em { display:none }
-  .part-info { max-height:100%; overflow:auto }
-  aside:has(.tracker) { display:grid; grid-template-columns:40% minmax(0,1fr); grid-template-rows:72px max-content; grid-auto-rows:max-content; gap:3px 10px; padding:3px 1% 12px; scroll-padding-top:0; border-radius:10px 10px 0 0 }
-  aside .tuning,aside .theory { min-height:max-content }
-  aside .tracker { grid-area:1/1; align-self:start; padding:4px 6px }
-  aside dl { grid-area:2/1; align-self:start; gap:3px; position:sticky; top:75px }
-  .tracker h2 { font-size:11px; gap:4px }
-  .tracker p,.tracker .action { font-size:10px }
-  .tracker .action { padding:4px }
-  .tracker .icon { width:22px; height:22px }
-  .tracker progress { margin:3px 0; height:4px }
-  .tuning { grid-area:1/2/3/3; position:relative }
-  .tuning h2 { position:absolute; right:0; top:0; font-size:0; gap:0 }
-  .tuning h2>.lucide { display:none }
-  .presets { margin:0 34px 4px 0 }
-  .presets button { font-size:10px; padding:6px 1px }
-  .slider { padding:3px 7px; margin-top:4px; gap:0 8px }
-  .slider span,output { font-size:12px }
-  .slider button,input[type=range] { height:30px }
-  aside dl div { padding:1px 0 }
-  dt { font-size:10px }
-  dd { font-size:13px }
-  .telemetry> :not(dl),.theory { grid-column:2 }
-}
-@media(orientation:landscape) and (max-height:490px) and (max-width:620px) {
   .brand { font-size:0 }
-  .segments button { padding-inline:5px }
-  .theory .formula { font-size:clamp(10px,2.15vw,12px) }
-}
-@media(orientation:landscape) and (max-height:490px) and (max-width:460px) {
-  .bar { grid-template-columns:1fr auto; gap:2px }
-  .bar .brand { display:none }
-  nav button { font-size:10px; padding:4px 1px }
-  .bar .segments button { font-size:10px; padding-inline:2px }
-  nav { grid-column:1 }
-  .pcb>h2 { font-size:0 }
-  .pcb-foot .switches { grid-template-columns:1fr }
-  .pcb-foot .switches button { padding:2px 1px }
-  aside:has(.tracker) { display:flex }
-  aside .tracker { width:100% }
-  aside dl { width:100%; order:-1; position:static }
-  .instrument h2 { display:none }
-  .instrument .legend { grid-column:1/-1 }
+  .segments button { padding-inline:4px }
+  .shell { height:auto }
+  main { display:block }
+  aside { height:80dvh; margin-top:6px }
+  .part-info { max-height:100%; overflow:auto }
 }
 @media(prefers-reduced-motion:reduce) {
   *,*::before,*::after { animation:none!important; transition:none!important }
+}
+
+.version { font: 12px var(--font-mono); margin-left:7px; color:#93bcca }
+.pcb h2 b { font: 12px var(--font-mono) }
+.readout { justify-content:center; color:#d4f9ff; text-align:center }
+.drawing .idle { color:#526477; stroke:#526477; stroke-dasharray:6 5 }
+.drawing .idle path:not(.particles), .drawing .idle { filter:none }
+.drawing .conduct { color:#ffc751; filter:drop-shadow(0 0 6px #ffbb44) }
+.drawing .gate,.drawing .copper:has([data-flow^=q]),.drawing .copper:has([data-flow=sw]) { stroke:#35ffa7; filter:drop-shadow(0 0 6px #21ffa3) }
+.drawing .on,.drawing .off { font:bold 21px var(--font-mono); fill:#a2b4c6; paint-order:stroke; stroke:#0d1724; stroke-width:5px }
+.drawing .on { fill:var(--green); filter:drop-shadow(0 0 4px #00db8077) }
+.tp rect:first-child { fill:#101f30; stroke:#698496 }
+.tp.lit rect:first-child { fill:#103647; stroke:var(--cyan); filter:drop-shadow(0 0 7px #00edff99) }
+.drawing .tp text { font:600 22px var(--font-mono); stroke:none; fill:#bad7eb }
+.drawing .lit text { fill:#71f6ff }
+.microscope { display:flex; align-items:center; gap:10px; padding:5px 15px; border-top:1px solid var(--edge); font-size:13px; white-space:nowrap }
+.microscope .icon { flex:none; height:36px; width:36px; color:#85eeff }
+.microscope span { font:14px var(--font-mono); color:var(--cyan); min-width:4ch }
+.microscope input { flex:1 }
+.cause { background:#102533; border-left:2px solid #4bddff; color:#9aefff; padding:6px 9px; margin:6px 0 }
+.phase-track { position:absolute; inset:9px 8px 20px 46px; pointer-events:none }
+.phase-track i { position:absolute; width:1.5px; height:100%; background:#fff; box-shadow:0 0 6px 1px #76ffff }
+.scope { padding:10px 12px }
+.scope .legend,.combos { display:flex; gap:4px; flex-wrap:wrap; justify-content:flex-start; margin:4px 0; font-size:11px }
+.scope button { min-height:36px; padding:2px 6px; border:1px solid #405668; border-radius:6px; background:#111d2c }
+.scope button[aria-pressed=true] { border-color:currentColor; background:#192e40 }
+.scope .legend button::before { display:none }
+.scope .legend [aria-pressed=false] { opacity:.72; text-decoration:none; background:#0c1522 }
+.combos { margin-bottom:0; color:#c9dfef }
+.scope .chart-area { min-height:110px }
+.scope footer { margin:3px auto; font-size:11px }
+.mini-progress { display:none }
+@media(min-width:1024px){
+  main { min-height:800px }
+  .screen { grid-template-rows:minmax(0,1.18fr) minmax(0,1fr) }
+  .scope { overflow-y:auto }
+  .scope h2 em { font-size:12px }
+}
+@media(max-width:1023px){
+  button,.icon,.slider button,summary { min-height:36px }
+  .icon { min-width:36px }
+  .screen:has(.monitor) { height:clamp(370px,48dvh,470px) }
+  .screen:has(.charts>.selected) { height:425px }
+  .drawing>svg { inset:30px 0 44px; height:calc(100% - 74px) }
+  .drawing text { font-size:25px }
+  .drawing .on,.drawing .off { font-size:23px }
+  .drawing .tp text { font-size:24px }
+  .readout { top:6px; font-size:12px }
+  .pcb-foot { bottom:4px }
+  .pcb-foot small { font-size:10px }
+  .pcb h2 b { font-size:11px }
+  .microscope { gap:6px; padding:2px 9px; font-size:12px }
+  .scope { overflow-y:auto }
+  .scope small { display:block }
+  .scope .legend { gap:3px }
+  .drawing .tp .hit { transform:scaleY(1.25) }
+  .view-switch button { padding-inline:10px; font-size:13px }
+  aside { padding-bottom:calc(64px + env(safe-area-inset-bottom)) }
+  .cause { min-height:50px }
+  .mini-progress { display:block; margin:0 3%; background:#143347; border-radius:8px; font-size:12px }
+  .mini-progress button { width:100%; display:flex; align-items:center; padding:0 10px; gap:8px; height:36px; white-space:nowrap }
+  .mini-progress b { color:var(--green); margin-left:auto }
+  .mini-progress p { padding:0 10px 6px }
+  .tracker>div { flex-wrap:wrap }
+  .tracker p { flex:1; min-width:140px }
+  .tracker .action { white-space:normal }
+  .part-info { max-height:100%; overflow:auto }
+}
+@media(max-width:420px){
+  .pcb-foot:has(.switches button:nth-child(3)) small { display:none }
+  .pcb-foot .switches:has(button:nth-child(3)) { width:100% }
+  .pcb-foot .switches button { flex:1 }
+}
+@media(max-height:700px) and (max-width:1023px){
+  .shell { height:auto }
+  main { display:block }
+  aside { height:75dvh; margin-top:6px }
+  .screen:has(.monitor) { height:365px }
+  .screen:has(.monitor) .view-switch { grid-row:1 }
+  .screen:has(.monitor) { grid-template-rows:auto minmax(0,1fr) }
+  .screen:has(.charts>.selected) { height:400px }
+  .screen:has(.course) { height:340px }
+}
+
+@media(orientation:landscape) and (max-width:1023px) and (min-width:540px) and (max-height:490px){
+  .screen:has(.monitor) {
+    height:max(267px,calc(100dvh - 52px));
+    display:grid; grid-template-columns:86px minmax(0,1fr); grid-template-rows:minmax(0,1fr); margin:0 1%;
+  }
+  .screen:has(.monitor) .view-switch {
+    grid-area:1/1; flex-direction:column; gap:6px; align-self:center; border-radius:10px
+  }
+  .view-switch button { padding:5px; font-size:12px; width:76px }
+  .monitor,.charts>.selected { grid-area:1/2 }
+  .pcb .drawing>svg { inset:24px 100px 0 0; width:calc(100% - 100px); height:calc(100% - 24px) }
+  .pcb .readout { top:3px; right:100px; font-size:11px }
+  .pcb .pcb-foot { inset:0 5px 0 auto; width:95px; flex-direction:column; justify-content:center }
+  .pcb-foot .switches { flex-direction:column; gap:4px; width:100% }
+  .pcb-foot .switches button { width:100% }
+  .pcb-foot small { display:none }
+  .drawing .tp .hit { transform:scaleY(1.32) }
+  .screen:has(.charts>.selected) { height:max(350px,calc(100dvh - 52px)) }
+  .scope { padding-block:5px }
+}
+
+.install-app {
+  display:flex; align-items:center; justify-content:center; gap:5px; margin-left:12px; min-height:36px; min-width:36px;
+  padding:0 9px; border-radius:8px; background:#123344; border:1px solid #30657b;
+  color:#74f2ff; font:600 12px var(--font-sans); letter-spacing:normal; white-space:nowrap;
+}
+.install-app:hover { background:#17516a; border-color:#74f2ff }
+.brand .install-app svg,.brand .install-guide svg { width:16px; height:16px; margin:0 }
+.install-guide {
+  margin:auto; padding:0; width:min(360px,92vw); max-height:92dvh; border:1px solid #457586;
+  border-radius:14px; background:#101e2df5; color:#edf7ff; box-shadow:0 20px 70px #0009;
+  font:400 14px/1.5 var(--font-sans); letter-spacing:normal;
+}
+.install-guide::backdrop { background:#030912b8; backdrop-filter:blur(8px) }
+.install-guide>div { padding:18px }
+.install-guide ol { display:grid; gap:12px; margin:16px 0; color:#cde7f6 }
+.install-guide li { display:flex; align-items:center; gap:10px }
+.install-guide svg { flex:none }
+@media(max-width:1199px) and (min-width:1024px), (max-width:450px) {
+  .install-app { margin-left:6px; padding:0 6px }
+  .brand .install-app svg { display:none }
+}
+@media(max-width:380px), (orientation:landscape) and (max-height:490px) and (max-width:539px) {
+  .brand .install-app svg { display:block }
+  .install-app span { display:none }
+  .brand .version { font-size:10px; margin-left:3px }
+  .install-app { margin-left:4px }
+}
+@media(orientation:landscape) and (max-height:490px) and (max-width:600px) {
+  .bar { gap:2px }
+  nav button { padding-inline:3px }
+  .bar .segments button { padding-inline:3px; font-size:11px }
+}
+
+.bar button { white-space:nowrap }
+@media(max-width:450px) {
+  .bar .brand { font-size:18px }
+  .bar .segments button { padding-inline:5px }
+  .bar .version { font-size:10px; margin-left:4px }
+}
+@media(max-width:350px) {
+  .bar .brand { font-size:15px }
+  .bar .brand>svg { width:20px }
+  .bar .segments button { font-size:11px; padding-inline:3px }
+}
+@media(orientation:landscape) and (max-height:490px) and (min-width:540px) and (max-width:670px) {
+  .brand .install-app svg { display:none }
+  .install-app { margin-left:6px; padding:0 5px }
 }

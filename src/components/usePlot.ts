@@ -1,6 +1,6 @@
 import { useLayoutEffect, useRef } from 'react'
 
-export const palette = ['#00f0ff', '#ffb800', '#00ff9d', '#c793ff', '#ff639e']
+export const palette = ['#00f0ff', '#ffb800', '#00ff9d', '#c793ff', '#ff639e','#78baff','#fff394','#ff996e','#99ffd4','#ef9fff','#c8d3ed']
 export type Draw = (ctx: CanvasRenderingContext2D, width: number, height: number) => void
 
 export function usePlot(draw: Draw) {
