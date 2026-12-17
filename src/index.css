@@ -69,10 +69,10 @@ nav [aria-pressed=true]::after {
 main {
   padding: clamp(12px,2.35vh,26px) 0; gap: var(--gap);
   grid-template-columns: minmax(0,65fr) minmax(0,35fr);
-  height: calc(100dvh - var(--bar) - 1px);
+  height: calc(100dvh - var(--bar) - 1px); min-height:800px;
 }
 .screen, .charts { display:grid; gap:var(--gap); min-height:0; min-width:0 }
-.screen { grid-template-rows: minmax(0,1.36fr) minmax(0,1fr) }
+.screen { grid-template-rows: minmax(0,45fr) minmax(0,55fr) }
 .charts { grid-template-columns: repeat(2,minmax(0,1fr)) }
 .charts > div, .monitor { min-width:0; min-height:0 }
 aside { display:flex; gap:12px; flex-direction:column; min-width:0; overflow-y:auto }
@@ -97,7 +97,7 @@ h2 em { font-weight: 450; font-style: normal; color: #b7cadd; font-size: .88em; 
 small { display:block; color:var(--muted); font-size:12px }
 .monitor .pcb, .instrument { display:flex; flex-direction:column; height:100% }
 .pcb { padding:0 }
-.pcb>h2 { padding:8px 16px; background:#253342b8; border-bottom:1px solid var(--edge) }
+.pcb>h2 { padding:5px 12px; background:#253342b8; border-bottom:1px solid var(--edge) }
 .drawing {
   position:relative; flex:1; color:#73e5ff;
   background:
@@ -106,19 +106,17 @@ small { display:block; color:var(--muted); font-size:12px }
     radial-gradient(ellipse at 50% 54%,#142536,#0b121c);
   box-shadow:inset 0 0 48px #02060d88;
 }
-.readout,.pcb-foot { display:flex; align-items:center; justify-content:space-between; position:absolute; left:16px; right:16px; gap:6px; z-index:1 }
-.readout { top:11px; font-size:13px; font-family:var(--font-mono); color:#b8cedd }
-.readout b { font-weight:500; border:1px solid; padding:4px 10px; border-radius:6px; box-shadow:inset 0 0 14px #00ff9d15,0 0 13px #00ff9d1a }
-.pcb-foot { bottom:10px }
-.drawing>svg { position:absolute; inset:37px 0 44px; width:100%; height:calc(100% - 81px); fill:none; stroke:currentColor; stroke-width:2.5; stroke-linejoin:round }
-.drawing text { fill:#eaf7ff; stroke:none; text-anchor:middle; font:500 20px var(--font-mono) }
+.readout,.pcb-foot { display:flex; align-items:center; justify-content:space-between; position:absolute; left:10px; right:10px; gap:6px; z-index:1 }
+.readout { top:4px; font-size:13px; font-family:var(--font-mono); justify-content:center; color:#d4f9ff; text-align:center }
+.pcb-foot .switches button { padding:5px 8px; font-size:12px }
+.drawing>svg { position:absolute; inset:24px 0 4px; width:100%; height:calc(100% - 28px); fill:none; stroke:currentColor; stroke-width:2.5; stroke-linejoin:round }
+.drawing text { fill:#eaf7ff; stroke:none; text-anchor:middle; font:500 22px var(--font-mono) }
 .drawing .gold { color:#ffcc50 }
-.drawing .copper,.drawing .gold {
+.drawing .gold {
   stroke:currentColor; stroke-width:3.8;
   filter:drop-shadow(0 0 2px currentColor) drop-shadow(0 0 7px color-mix(in srgb,currentColor 48%,transparent))
 }
 .drawing .arrow { fill:#c4f6f8; stroke:#123746; stroke-width:1; opacity:.9 }
-.drawing .gold .arrow { fill:#ffe2a4; stroke:#5a411a }
 .hit { fill:transparent; stroke:transparent; cursor:pointer; pointer-events:all }
 .drawing>svg :not(.hit) { pointer-events:none }
 .drawing>svg .hit { pointer-events:all }
@@ -127,8 +125,6 @@ small { display:block; color:var(--muted); font-size:12px }
 .part-info { position:absolute; width:min(340px,91%); inset:50% auto auto 50%; transform:translate(-50%,-50%); padding:14px; z-index:2;
   border:1px solid #40b9cc; border-radius:10px; background:#0d2032f7; color:white; box-shadow:0 16px 70px #000b }
 .part-info p { margin:8px 0 }
-.view-switch { display:none }
-.readout b { flex-shrink:0 }
 .switches,.presets,.legend { display:flex; gap:6px; align-items:center }
 .switches button,.presets button { border:1px solid #384f63; border-radius:6px; color:#c1d5e6; background:#162333;
   padding:6px 10px; font-size:13px; transition:.15s; white-space:nowrap }
@@ -137,9 +133,8 @@ small { display:block; color:var(--muted); font-size:12px }
 .legend { gap:12px; margin:7px 0 5px; justify-content:center; font:12px var(--font-mono) }
 .legend>* { padding:4px 0 }
 .legend>*::before { content:''; display:inline-block; width:13px; height:2px; background:currentColor; vertical-align:middle; margin-right:5px }
-.legend [aria-pressed=false] { opacity:.48; text-decoration:line-through }
 .chart-area { flex:1; min-height:0; position:relative }
-canvas { position:absolute; width:100%; height:100%; touch-action:none; cursor:crosshair }
+canvas { position:absolute; width:100%; height:100%; cursor:crosshair }
 .probe { pointer-events:none; position:absolute; top:12px; padding:6px; border:1px solid #426a81; background:#0b1725ed; border-radius:5px; font:11px var(--font-mono) }
 .instrument footer { font:12px var(--font-mono); color:#cde4f7; margin:7px auto 4px; text-align:center }
 .instrument footer span { white-space:nowrap }
@@ -150,7 +145,7 @@ aside .glass { padding:12px 15px }
 details { color:var(--muted); font-size:12px; margin-top:6px }
 summary { cursor:pointer }
 details .switches { margin-top:6px }
-.slider { display: grid; grid-template-columns: 1fr auto; column-gap: 14px; align-items: center; margin-top: 9px; font-size: 13px; color: #bfd0e0 }
+.slider { display: grid; grid-template-columns: 1fr auto; column-gap: 14px; align-items: center; margin-top: 5px; font-size: 13px; color: #bfd0e0 }
 .slider span { grid-column: 1/-1 }
 output { padding: 4px 8px; min-width: 87px; border: 1px solid #394b60; background: #0f1823; border-radius: 6px; color: #e5faff; font: 14px var(--font-mono); text-align: right }
 input[type=range] {
@@ -172,9 +167,7 @@ dd { font: 650 clamp(16px,1.65vw,27px)/1.6 var(--font-mono); text-shadow: 0 0 16
 .formula { font-size: clamp(12px,1vw,17px); overflow-x: auto }
 .katex-display { margin: .4em 0 }
 
-.slider button { display:none }
 input[type=range]:disabled { filter:grayscale(1); opacity:.5; cursor:not-allowed }
-.slider { margin-top:5px }
 .telemetry p, .comparison, .telemetry small { margin-top:6px }
 .comparison { display:flex; gap:5px; justify-content:space-between; color:#60eeff; font-size:12px }
 .comparison span+span { color:#ffcb48 }
@@ -185,7 +178,7 @@ p { font-size:13px; color:#bfcedd }
 .theory .formula { flex:none; padding-block:5px; font-size:min(4cqw,16px) }
 .formula .katex-display { margin:0 auto; padding:4px 0; width:max-content; max-width:100% }
 .formula .katex { font-size:1.12em }
-aside { padding-bottom:calc(64px + env(safe-area-inset-bottom)); scroll-padding-bottom:64px }
+aside { padding-bottom:12px; scroll-padding-bottom:64px }
 
 @media(min-width:1024px) and (max-width:1200px) {
   nav button { padding-inline:8px }
@@ -210,102 +203,9 @@ aside { padding-bottom:calc(64px + env(safe-area-inset-bottom)); scroll-padding-
   .theory p,.telemetry p { font-size:12px }
   .telemetry small { font-size:11px }
 }
-@media(max-width:1023px) {
-  :root { --bar: 88px; --gap: 6px }
-  .shell { height: 100dvh; display: flex; flex-direction: column; padding-top: env(safe-area-inset-top) }
-  .bar { width: 94%; grid-template-columns: 1fr auto; grid-template-rows: 46px 42px }
-  nav { grid-row: 2; grid-column: 1/-1; justify-content: space-between; gap: 0 }
-  nav button { padding: 6px; font-size: clamp(12px,3.5vw,15px) }
-  nav [aria-pressed=true]::after { top: calc(50% + 20px) }
-  .brand svg { width: 26px; margin-right: 5px }
-  .segments button { font-size: 12px; padding: 5px 9px }
-  main { display: flex; flex-direction: column; padding: 5px 0 0; width: 100%; min-height: 0; flex: 1 }
-
-  .screen { margin:0 2%; height:43dvh; flex-shrink:0; grid-template-rows:minmax(0,1fr) auto; gap:8px }
-  .monitor:not(.selected),.charts>div:not(.selected) { display:none }
-  .charts { display:contents }
-  .view-switch { display:flex; justify-self:center }
-  .view-switch button { font-size:14px; font-weight:600; padding:6px 15px }
-  .segments [aria-pressed=true] { background:#4fe5f7; color:#071925; box-shadow:0 0 11px #33dbff69 }
-  .pcb>h2 { padding:5px 10px }
-  .drawing>svg { inset:30px 0 41px; height:calc(100% - 71px); stroke-width:3.3 }
-  .drawing text { font-size:30px; font-weight:600; paint-order:stroke; stroke:#0b1421; stroke-width:3px }
-  .readout,.pcb-foot { left:9px; right:9px }
-  .readout { top:5px; font-size:11px }
-  .readout b { padding:3px 6px }
-  .pcb-foot { bottom:7px }
-  .pcb-foot small { font-size:11px; white-space:nowrap }
-  .switches button { font-size:12px; padding:7px 8px }
-  .pcb-foot .switches:has(button:nth-child(3)) { gap:3px }
-  .pcb-foot .switches:has(button:nth-child(3)) button { padding-inline:4px }
-  .instrument { padding:11px }
-  .legend { gap:9px }
-  .legend button { padding:8px 0 }
-  .instrument footer { font-size:11px }
-  aside { display: flex; flex-direction: column; overflow-y: auto; padding: 9px 3% calc(64px + env(safe-area-inset-bottom));
-    border-radius: 20px 20px 0 0; background: #101c29; border-top: 1px solid #42a3b3; box-shadow: 0 -3px 18px #00eaff12 }
-  aside .glass { flex-shrink: 0 }
-
-  .telemetry { display:contents }
-  .telemetry h2 { display:none }
-  dl { order:-3; margin:0; text-align:center }
-  dl div { padding:6px 0 }
-  dd { font-size:clamp(16px,5.3vw,23px) }
-  .tuning { order:-2 }
-  .tuning h2 em { display:none }
-  aside .tuning { background:none; border:none; padding:0; box-shadow:none }
-  .presets { margin:7px 0; gap:4px }
-  .presets button { padding:6px 1px; font-size:12px }
-  .slider { grid-template-columns:36px minmax(0,1fr) 36px; gap:2px 12px; background:linear-gradient(120deg,#21323f,#182735);
-    border:1px solid #3b5366; border-radius:10px; padding:4px 10px; margin-top:6px }
-  .slider span { font-size:14px; font-weight:600; color:#f3f8ff; grid-area:1/1/2/4 }
-  .slider button { display:grid; place-items:center; height:35px; border-radius:6px; background:#233647; border:1px solid #405b70 }
-  .slider button:disabled { opacity:.45 }
-  output { grid-area:1/2/2/4; justify-self:end; padding:0; border:none; background:none; color:#55edff; font-size:17px; font-weight:600 }
-  input[type=range] { height:42px }
-  input::-webkit-slider-thumb { width:23px; height:23px; background:#132a3a; border:4px solid #44f2ff }
-  details { margin:12px 0; font-size:14px }
-}
-@media(max-width:370px) {
-  .formula { font-size:11px }
-  .pcb-foot small { font-size:10px }
-  .brand { font-size:17px }
-  .segments button { padding-inline:6px }
-  h2 em { display:none }
-  .switches button,.presets button,.legend { font-size:10px }
-  .readout { font-size:10px }
-  .legend { gap:6px }
-  .legend>*::before { width:7px }
-}
 @media(max-height:640px) and (min-width:1024px) {
   main { height:auto }
   .screen { min-height:580px }
-}
-@media(max-height:640px) and (max-width:1023px) {
-  .screen { gap:3px }
-  .view-switch button { padding:3px 9px }
-  .instrument { padding:5px 10px }
-  .instrument small { display:none }
-  .instrument footer,.legend { margin:0 }
-  .legend button { padding:3px 0 }
-  .pcb>h2 { padding:2px 9px }
-  .pcb-foot { bottom:2px }
-  .readout { top:2px }
-  .drawing>svg { inset:25px 0 34px; height:calc(100% - 59px) }
-}
-@media(orientation:landscape) and (max-height:490px) and (max-width:1023px) {
-  :root { --bar:42px; --gap:4px }
-  .bar { width:98%; grid-template-columns:auto 1fr auto; grid-template-rows:var(--bar); gap:6px }
-  .brand { font-size:15px }
-  nav { grid-area:1/2; justify-content:center }
-  nav button { font-size:12px; padding:5px 4px }
-  main { padding-top:4px }
-  .brand { font-size:0 }
-  .segments button { padding-inline:4px }
-  .shell { height:auto }
-  main { display:block }
-  aside { height:80dvh; margin-top:6px }
-  .part-info { max-height:100%; overflow:auto }
 }
 @media(prefers-reduced-motion:reduce) {
   *,*::before,*::after { animation:none!important; transition:none!important }
@@ -313,11 +213,10 @@ aside { padding-bottom:calc(64px + env(safe-area-inset-bottom)); scroll-padding-
 
 .version { font: 12px var(--font-mono); margin-left:7px; color:#93bcca }
 .pcb h2 b { font: 12px var(--font-mono) }
-.readout { justify-content:center; color:#d4f9ff; text-align:center }
 .drawing .idle { color:#62778f; stroke:currentColor; stroke-dasharray:7 6; opacity:.57 }
 .drawing .conduct { color:#ffc751; filter:drop-shadow(0 0 6px #ffbb44) }
-.drawing .gate,.drawing .copper:is([data-flow^=q],[data-flow=sw]) { color:#35ffa7; stroke:currentColor }
-.drawing .on,.drawing .off { font:bold 21px var(--font-mono); fill:#a2b4c6; paint-order:stroke; stroke:#0d1724; stroke-width:5px }
+.drawing .gate { color:#35ffa7; stroke:currentColor }
+.drawing .on,.drawing .off { font:bold 20px var(--font-mono); fill:#a2b4c6; paint-order:stroke; stroke:#0d1724; stroke-width:5px }
 .drawing .on { fill:var(--green); filter:drop-shadow(0 0 4px #00db8077) }
 .tp .badge { fill:#101f30; stroke:#698496 }
 .tp.lit .badge { fill:#103647; stroke:var(--cyan); filter:drop-shadow(0 0 7px #00edff99) }
@@ -332,10 +231,8 @@ aside { padding-bottom:calc(64px + env(safe-area-inset-bottom)); scroll-padding-
 .half-cycle button { color:#a6bccf; border-radius:6px; font:600 12px var(--font-sans); padding:7px }
 .half-cycle [aria-pressed=true] { color:#86fff5; background:#115161 }
 .half-cycle button+button[aria-pressed=true] { color:#ffdf94; background:#573b18 }
-.probe-ready { color:#73ffcb; background:#0e4241 }
-.probe-ready::before { content:''; display:inline-block; width:7px; height:7px; border-radius:50%; margin-right:5px; background:#45ffbc; box-shadow:0 0 8px #45ffbc }
 
-.microscope { display:flex; align-items:center; gap:10px; padding:5px 15px; border-top:1px solid var(--edge); font-size:13px; white-space:nowrap }
+.microscope { display:flex; align-items:center; gap:10px; padding:3px 15px; border-top:1px solid var(--edge); font-size:13px; white-space:nowrap }
 .microscope .icon { flex:none; height:36px; width:36px; color:#85eeff }
 .microscope span { font:14px var(--font-mono); color:var(--cyan); min-width:4ch }
 .microscope input { flex:1 }
@@ -379,69 +276,6 @@ aside { padding-bottom:calc(64px + env(safe-area-inset-bottom)); scroll-padding-
   .scope-dial { font-size:10px }
   .scope-dial button { width:18px }
 }
-@media(min-width:1024px){
-  main { min-height:800px }
-  .screen { grid-template-rows:minmax(0,45fr) minmax(0,55fr) }
-}
-@media(max-width:1023px){
-  button,.icon,.slider button,summary { min-height:36px }
-  .icon { min-width:36px }
-  .screen:has(.monitor) { height:clamp(338px,43dvh,425px) }
-  .screen:has(.charts>.selected) { height:405px }
-  .drawing>svg { inset:30px 0 44px; height:calc(100% - 74px) }
-  .drawing text { font-size:24px }
-  .drawing .on,.drawing .off { font-size:21px }
-  .drawing .tp text { font-size:23px }
-  .readout { top:6px; font-size:12px }
-  .pcb-foot { bottom:4px }
-  .pcb-foot small { font-size:10px }
-  .pcb h2 b { font-size:11px }
-  .microscope { gap:5px; padding:2px 6px; font-size:12px }
-  .microscope span { font-size:12px }
-  .half-cycle button { font-size:11px; padding:3px; min-height:30px }
-  .microscope:has(.half-cycle) .icon { width:32px; min-width:32px }
-  .view-switch:has(.probe-ready) button { padding-inline:6px; font-size:12px }
-  .cause { font-size:11px }
-  .pcb .readout { font-size:11px; line-height:1.3 }
-  .drawing>svg { inset:34px 0 44px; height:calc(100% - 78px) }
-  .drawing .tp .hit { transform:scaleY(1.1) }
-  .view-switch button { padding-inline:10px; font-size:13px }
-  .part-info { max-height:100%; overflow:auto }
-}
-@media(max-width:420px){
-  .pcb-foot:has(.switches button:nth-child(3)) small { display:none }
-  .pcb-foot .switches:has(button:nth-child(3)) { width:100% }
-  .pcb-foot .switches button { flex:1 }
-}
-@media(max-height:700px) and (max-width:1023px){
-  .shell { height:auto }
-  main { display:block }
-  aside { height:75dvh; margin-top:6px }
-  .screen:has(.monitor) { height:365px }
-  .screen:has(.monitor) .view-switch { grid-row:1 }
-  .screen:has(.monitor) { grid-template-rows:auto minmax(0,1fr) }
-  .screen:has(.charts>.selected) { height:400px }
-}
-
-@media(orientation:landscape) and (max-width:1023px) and (min-width:540px) and (max-height:490px){
-  .screen:has(.monitor) {
-    height:max(267px,calc(100dvh - 52px));
-    display:grid; grid-template-columns:86px minmax(0,1fr); grid-template-rows:minmax(0,1fr); margin:0 1%;
-  }
-  .screen:has(.monitor) .view-switch {
-    grid-area:1/1; flex-direction:column; gap:6px; align-self:center; border-radius:10px
-  }
-  .view-switch button { padding:5px; font-size:12px; width:76px }
-  .monitor,.charts>.selected { grid-area:1/2 }
-  .pcb .drawing>svg { inset:24px 100px 0 0; width:calc(100% - 100px); height:calc(100% - 24px) }
-  .pcb .readout { top:3px; right:100px; font-size:11px }
-  .pcb .pcb-foot { inset:0 5px 0 auto; width:95px; flex-direction:column; justify-content:center }
-  .pcb-foot .switches { flex-direction:column; gap:4px; width:100% }
-  .pcb-foot .switches button { width:100% }
-  .pcb-foot small { display:none }
-  .drawing .tp .hit { transform:scaleY(1.1) }
-  .screen:has(.charts>.selected) { height:max(350px,calc(100dvh - 52px)) }
-}
 
 .install-app {
   display:flex; align-items:center; justify-content:center; gap:5px; margin-left:12px; min-height:36px; min-width:36px;
@@ -460,54 +294,13 @@ aside { padding-bottom:calc(64px + env(safe-area-inset-bottom)); scroll-padding-
 .install-guide ol { display:grid; gap:12px; margin:16px 0; color:#cde7f6 }
 .install-guide li { display:flex; align-items:center; gap:10px }
 .install-guide svg { flex:none }
-@media(max-width:1199px) and (min-width:1024px), (max-width:450px) {
+@media(min-width:1024px) and (max-width:1199px) {
   .install-app { margin-left:6px; padding:0 6px }
   .brand .install-app svg { display:none }
 }
-@media(max-width:380px), (orientation:landscape) and (max-height:490px) and (max-width:539px) {
-  .brand .install-app svg { display:block }
-  .install-app span { display:none }
-  .brand .version { font-size:10px; margin-left:3px }
-  .install-app { margin-left:4px }
-}
-@media(orientation:landscape) and (max-height:490px) and (max-width:600px) {
-  .bar { gap:2px }
-  nav button { padding-inline:3px }
-  .bar .segments button { padding-inline:3px; font-size:11px }
-}
 
 .bar button { white-space:nowrap }
-@media(max-width:450px) {
-  .bar .brand { font-size:18px }
-  .bar .segments button { padding-inline:5px }
-  .bar .version { font-size:10px; margin-left:4px }
-}
-@media(max-width:350px) {
-  .bar .brand { font-size:15px }
-  .bar .brand>svg { width:20px }
-  .bar .segments button { font-size:11px; padding-inline:3px }
-}
-@media(orientation:landscape) and (max-height:490px) and (min-width:540px) and (max-width:670px) {
-  .brand .install-app svg { display:none }
-  .install-app { margin-left:6px; padding:0 5px }
-}
 
-@media(max-width:1023px){
-  .brand .install-app svg { display:block }
-  .install-app span { display:none }
-  .brand .install-app { padding:0 5px; min-width:32px }
-}
-@media(min-width:1024px){
-  .pcb>h2 { padding:5px 12px }
-  .pcb .microscope { padding-block:3px }
-  .pcb .readout { top:4px }
-  .pcb-foot { bottom:4px; left:10px; right:10px }
-  .pcb-foot .switches button { padding:5px 8px; font-size:12px }
-  .drawing>svg { inset:23px 0 34px; height:calc(100% - 57px) }
-  .drawing text { font-size:22px }
-  .drawing .on,.drawing .off { font-size:20px }
-  aside { padding-bottom:12px }
-}
 
 .scope-channels button { cursor:ns-resize }
 .scope-dial b { padding-left:5px }
@@ -516,12 +309,9 @@ aside { padding-bottom:calc(64px + env(safe-area-inset-bottom)); scroll-padding-
 .line-hint button { min-height:20px; color:var(--cyan); padding-inline:4px }
 .topology { margin:8px auto 0; flex:none; font-size:13px; background:#0b1826 }
 .topology button { white-space:nowrap; padding:5px 22px }
-.rectifier .pcb-foot:has(.steps) { justify-content:center }
-.rectifier .steps button { min-width:56px }
-.rectifier .steps button:focus-visible { outline:2px solid var(--cyan) }
-.screen:has(.steps) + aside .presets button { white-space:normal; line-height:1.35 }
-.screen:has(.steps) + aside dd { font-size:clamp(15px,1.35vw,21px) }
-.topology + main { height:calc(100dvh - var(--bar) - 48px); min-height:0 }
+.screen:has(.rectifier):not(:has(.pcb-foot)) + aside .presets button { white-space:normal; line-height:1.35 }
+.screen:has(.rectifier):not(:has(.pcb-foot)) + aside dd { font-size:clamp(15px,1.35vw,21px) }
+.topology + main { height:calc(100dvh - var(--bar) - 48px); min-height:730px; padding-top:9px }
 .rectifier .idle { color:#60748a; opacity:.74; stroke-dasharray:6 5 }
 .drawing .power-wire { stroke-linejoin:round; stroke-linecap:round }
 .drawing .power-wire.feeding { color:#58efff }
@@ -538,33 +328,11 @@ aside { padding-bottom:calc(64px + env(safe-area-inset-bottom)); scroll-padding-
 .rectifier .drawing svg { stroke-width:2.6 }
 .rectifier .drawing text { paint-order:stroke; stroke:#0a1727; stroke-width:3px }
 .rectifier .idle text { fill:#97aabe }
-.rectifier .drawing>svg { inset:25px 0 33px; height:calc(100% - 58px) }
 .rectifier .drawing text { font-size:21px }
-.rectifier .pcb-foot { display:flex; width:auto }
-.rectifier .pcb-foot .switches:has(button:nth-child(3)) { width:auto }
-.rectifier .switches button { white-space:nowrap }
-.rectifier .microscope input { min-width:0 }
 .sector-picker { display:flex; justify-content:center; background:#0f1e2d; gap:3px; padding:3px }
 .sector-picker button { flex:1; max-width:90px; border-radius:5px; font-size:12px; min-height:27px; color:#b9cddd }
 .sector-picker [aria-pressed=true] { background:#154b5b; color:#8bffff; box-shadow:inset 0 0 0 1px #42828e }
 .screen:has(.rectifier) + aside .presets { grid-template-columns:repeat(2,minmax(0,1fr)); grid-auto-flow:row }
-@media(min-width:1024px){
-  .topology + main { min-height:730px; padding-top:9px }
-  .screen:has(.rectifier) { grid-template-rows:minmax(0,52fr) minmax(0,48fr) }
-}
-@media(max-width:1023px){
-  .topology { margin-top:4px; padding:2px }
-  .topology button { min-height:30px; padding:3px clamp(8px,3vw,18px) }
-  .topology:has(button:nth-child(4)) {
-    width:min(96%,540px); display:grid; grid-template-columns:repeat(2,1fr); border-radius:16px
-  }
-  .topology:has(button:nth-child(4)) button { padding-inline:2px }
-  .topology + main { height:auto }
-  .bar nav button { padding-inline:clamp(2px,1.2vw,8px); font-size:clamp(11px,3.35vw,15px) }
-  .rectifier .drawing>svg { inset:28px 0 42px; height:calc(100% - 70px) }
-  .rectifier .drawing text { font-size:24px }
-  .rectifier .pcb-foot .switches button { padding-inline:5px }
-}
 .theory h3 { font-size:13px; color:#def3ff; font-weight:600; margin-bottom:3px }
 .theory p { line-height:1.7 }
 .current-stage { color:#78f8ca; background:#0a282c; border-left:2px solid #3ceeb3; padding:5px 8px; margin:5px 0; font:12px/1.5 var(--font-mono) }
@@ -630,23 +398,6 @@ main.dictionary { display:flex; flex-direction:column; min-height:0; gap:16px; p
 .command select { color:#c7f3ff; background:#0f1f31; padding:8px; border-radius:6px; border:1px solid #375873; width:100% }
 .theory section { min-width:0 }
 .theory section p+p { margin-top:5px }
-@media(max-width:1023px){
-  .bar .brand { grid-column:1/-1 }
-  .screen:has(.monitor.selected .bus-panel) { height:clamp(380px,48dvh,460px) }
-  .bus-message { font-size:11px }
-  .bus-message span,.bus-message strong { padding:3px 6px }
-  .bus-group { padding:8px }
-  .bar .brand .install-app { margin-left:auto }
-  .bus-panel { padding:7px 9px; gap:5px }
-  .bus-panel h2 b { font-size:11px }
-  .frame-strip { grid-template-columns:repeat(6,minmax(0,1fr)); gap:3px }
-  .frame-strip button { font-size:10px; padding:2px 0 }
-  .bus-diagram text { font-size:21px }
-  .bus-panel p { font-size:11px }
-}
-@media(orientation:landscape) and (max-height:490px) and (max-width:1023px){
-  .bar .brand { grid-column:1 }
-}
 .entry small { color:var(--accent); font-size:12px; margin-bottom:12px }
 .entry h2 { flex-wrap:wrap; font-size:17px }
 .entry b { font:650 20px var(--font-mono); color:var(--accent) }
@@ -655,15 +406,76 @@ main.dictionary { display:flex; flex-direction:column; min-height:0; gap:16px; p
 .entry .note { margin-top:auto; border-top:1px solid var(--edge); padding:10px 0 0; color:#afc8db }
 .entry .note::before { content:'提示　'; color:var(--accent) }
 .entry .formula { font-size:12px; padding-bottom:12px }
-@media(max-width:1023px){
-  .scope-hint { display:none }
-  main.dictionary { padding:14px 3% 0; gap:12px }
-  .lookup { grid-template-columns:1fr; gap:10px }
-  .lookup h1 { font-size:19px }
-  .filters { gap:6px }
-  .filters button { font-size:12px; padding:6px 10px }
-  .entries { padding-right:0; gap:12px }
+
+/* Circuit controls share the existing 45/55 monitor grid. */
+.expand-board,.zoom-tools button,.mode-list button {
+  display:flex; align-items:center; justify-content:center; gap:6px;
+  border-radius:6px; font-size:12px; font-weight:550; white-space:nowrap;
 }
-@media(max-width:370px){
-  .brand .version { display:none }
+.expand-board { border:1px solid #417387; color:#a9f4ff; background:#133444; padding:4px 10px; margin-left:6px }
+.expand-board svg,.zoom-tools svg { width:15px; height:15px }
+.expand-board:hover,.zoom-tools button:hover,.mode-list button:hover { background:#21485b; color:white }
+.microscope label { display:flex; align-items:center; gap:10px; min-width:0; color:#b5cada }
+.microscope .speed-control { flex:0 1 32% }
+.microscope .phase-control { flex:1; padding-left:14px; border-left:1px solid #384e67 }
+.speed-control output,.zoom-tools output { font:600 14px var(--font-mono); color:#80f6ff; min-width:5ch }
+.mode-strip { padding:4px 12px; background:#0d1a28; border-top:1px solid #2c4051 }
+.mode-strip>div,.mode-list { display:flex; align-items:center; gap:5px; min-width:0 }
+.mode-list { overflow-x:auto; scrollbar-width:thin; overscroll-behavior-x:contain }
+.mode-list button { padding:4px 9px; border:1px solid #344d61; color:#bfd2e3; background:#142535 }
+.mode-list small { font:11px var(--font-mono); color:#85a2b9 }
+.mode-list [aria-pressed=true] { color:#a0faff; border-color:#348799; background:#11404e }
+.mode-list [aria-pressed=true] small { color:var(--cyan) }
+.mode-strip p { white-space:nowrap; text-overflow:ellipsis; overflow:hidden; font-size:12px; margin-top:3px; color:#b8cbdb }
+.mode-strip b { color:#7be8f6; margin-right:10px }
+.mode-strip .sector-picker { flex:none; padding:0 7px 0 0; border-right:1px solid #41556a }
+.mode-strip .sector-picker button { white-space:nowrap; padding-inline:5px }
+html:has(.schematic-lightbox[open]) { overflow:hidden }
+.schematic-lightbox[open] {
+  display:grid; grid-template-columns:minmax(0,68fr) minmax(0,32fr); grid-template-rows:minmax(0,1fr);
+  width:96vw; height:94dvh; max-width:none; max-height:none; margin:auto;
+  background:#0e1926; border:1px solid #466174; border-radius:15px; color:#edf7ff;
+  box-shadow:0 28px 100px #000b; overflow:hidden
 }
+.schematic-lightbox::backdrop { background:#020711de; backdrop-filter:blur(7px) }
+.schematic-lightbox .pcb { border:none; border-radius:0; background:#101e2b }
+.schematic-lightbox .pcb>h2,.mode-panel>h2 { min-height:55px; padding:0 20px; font-size:17px }
+.schematic-lightbox .pcb .drawing>svg { inset:79px 0 55px; height:calc(100% - 134px); cursor:grab; user-select:none }
+.schematic-lightbox .drawing>svg:active { cursor:grabbing }
+.schematic-lightbox .pcb .readout { top:57px; font-size:14px }
+.schematic-lightbox .pcb-foot { bottom:14px; margin-inline:8px }
+.schematic-lightbox .pcb .microscope { padding:12px 20px }
+.zoom-tools {
+  position:absolute; top:10px; left:50%; transform:translateX(-50%); display:flex;
+  align-items:center; background:#101e30; border:1px solid #3b596d; border-radius:9px; padding:3px;
+  box-shadow:0 6px 18px #01081566
+}
+.zoom-tools button { height:30px; min-width:34px; padding:0 10px }
+.zoom-tools button:last-child { border-left:1px solid #354c5f; margin-left:5px }
+.zoom-tools output { text-align:center }
+.mode-panel { min-width:0; overflow:auto; padding:0 clamp(14px,1.5vw,30px) 20px; border-left:1px solid #385062; background:linear-gradient(#172739,#0e1926) }
+.mode-panel>h2 { padding:0; position:sticky; top:0; background:#172739; z-index:1 }
+.mode-panel .sector-picker { margin:5px 0 12px; padding:4px; border-radius:8px }
+.mode-panel .sector-picker button { min-height:34px }
+.mode-panel .mode-list { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; margin:8px 0 18px }
+.mode-panel .mode-list button { justify-content:flex-start; padding:10px; font-size:clamp(12px,.94vw,16px); white-space:normal; text-align:left; height:100% }
+.mode-panel .icon { height:34px; width:34px }
+.mode-card { background:#0c1825; border:1px solid #344e63; border-radius:12px; padding:clamp(14px,1.35vw,26px); font-size:clamp(14px,1.04vw,17px) }
+.mode-card small { color:#9ab9cc; letter-spacing:.04em }
+.mode-card h3 { font-size:1.28em; font-weight:650; color:#96f7ff; margin:6px 0 16px }
+.mode-card h4 { font-weight:600; color:#86d6e6; margin:16px 0 6px; border-top:1px solid #283f53; padding-top:14px }
+.mode-card h4:last-of-type { color:#ffcf77 }
+.mode-card p { white-space:pre-line; line-height:1.85; color:#e0ebf4; overflow-wrap:anywhere }
+@media(min-width:1024px) {
+  .monitor> .pcb .drawing:has(.pcb-foot)>svg { left:110px; width:calc(100% - 144px) }
+  .monitor> .pcb .pcb-foot { inset:0 auto 0 10px; width:96px; flex-direction:column; justify-content:center }
+  .monitor> .pcb .pcb-foot .switches { flex-direction:column; width:100%; gap:3px }
+  .monitor> .pcb .pcb-foot .switches button { width:100%; padding:5px 2px }
+  .monitor> .pcb .pcb-foot small { white-space:nowrap }
+  .monitor> .pcb .drawing text { font-size:24px }
+  .monitor> .pcb .drawing .readout { left:105px; right:30px }
+  .mode-strip:has(.sector-picker) .mode-list button { padding-inline:6px }
+}
+.mode-card .active-device { color:#5cf1b4; font-weight:600 }
+.mode-card .inactive-device { color:#9bb1c4; font-weight:500 }
+.mode-list button:focus-visible { outline:2px solid #8df5ff; outline-offset:-3px }

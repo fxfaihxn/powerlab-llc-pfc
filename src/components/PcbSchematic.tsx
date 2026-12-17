@@ -1,17 +1,16 @@
-import {Conductor,Mosfet,useCircuitClock} from './PowerSymbols'
-import {ReportStage} from './LayoutShell'
-import { createContext, useContext, useEffect, useLayoutEffect, useState, type ReactNode } from 'react'
-import { CircuitBoard, Pause, Play, X } from 'lucide-react'
+import {Conductor,Mosfet} from './PowerSymbols'
+import {Board} from './SchematicLightbox'
+import {pfcGuide,llcGuide} from '../data/circuitModes'
+import { createContext, useContext, useEffect, useState, type ReactNode } from 'react'
+import { X } from 'lucide-react'
 import { Formula } from './Formula'
-import {SpeedButton,usePhase,useProbes} from './Microscope'
+import {usePhase,useProbes} from './Microscope'
 import { getLlcPhaseState,type simulateLlc } from '../engine/llc'
 import { getPfcPhaseState,type simulatePfc } from '../engine/pfc'
-import type { simulateCascade } from '../engine/cascade'
-import type { LabState } from '../engine/missions'
+import type {LabState} from './LabControls'
 
 type Model = {lab:'llc', op:ReturnType<typeof simulateLlc>} |
-  {lab:'pfc', half:1|-1, setHalf:(half:1|-1)=>void, op:ReturnType<typeof simulatePfc>} |
-  {lab:'cascade', op:ReturnType<typeof simulateCascade>}
+  {lab:'pfc', half:1|-1, setHalf:(half:1|-1)=>void, op:ReturnType<typeof simulatePfc>}
 type Props = Model & {state:LabState, title:string, action?:ReactNode}
 
 const tips = {
@@ -25,8 +24,6 @@ const tips = {
   SR:['次级同步整流','图中 D1、D2 表示单向整流通路。损耗按导通电阻合计 2 mΩ 估算。','P_{SR}\\approx I_{sec,rms}^2R_{eq}'],
   D:['整流二极管','像单向阀，让电流沿指定方向流动。','P_D\\approx V_F I_{avg}'],
   T:['隔离变压器','用磁场传递能量，并按匝数比例变压。','n=N_p/N_s=V_p/V_s'],
-  PFC:['功率因数校正','让输入电流跟随电网电压，减小谐波。','PF=P_{in}/(V_{rms}I_{rms})'],
-  LLC:['隔离谐振级','调节开关频率，抵消母线电压的波动。','V_o=MV_{bus}/(2n)'],
 }
 type Part=keyof typeof tips
 type Open=(id:Part)=>void
@@ -225,36 +222,6 @@ function FrontEnd({open,passive,totem}:{open:Open,passive:boolean,totem:boolean}
   </>
 }
 
-function Stages({open,state}:{open:Open,state:LabState}){
-  return <>
-    <Wire d="M59 136V97H163M163 235H59V184" flow="line"/>
-    <Source x={59} y={160}/>
-    <Wire d="M298 97H413M413 235H298" flow="out" gold/>
-    <Wire d="M413 97H538M538 235H413" flow="demand" gold/>
-    <Wire d="M413 97V157M413 172V235" flow="cap"/>
-    <TP x={413} y={286} label="Vbulk" node={[413,235]}/>
-    <TP x={80} y={286} label="Vac" node={[80,235]}/>
-    <TP x={755} y={286} label="Vout" node={[755,235]}/>
-    <Wire d="M662 97H800V134M800 194V235H662" flow="load"/>
-    <rect x="788" y="134" width="24" height="60" fill="#101b28"/>
-    <path stroke="var(--gold)" d="M386 157H440M386 172H440"/>
-    <Meter bulk x={479} y={165}/>
-    <Node x={413} y={97}/><Node x={413} y={235}/>
-    <Hit x={413} y={160} id="C" open={open}/>
-    {(['PFC','LLC'] as const).map((id,i)=><g key={id} transform={`translate(${i?600:230} 166)`}>
-      <rect x="-67" y="-92" width="134" height="184" rx="12" fill="#102637"/>
-      <text y="-44">{id}</text>
-      {i?<path d="M-23 -22q22 9 0 18 22 9 0 18 22 9 0 18M-4 -22v54M4 -22v54M23 -22q-22 9 0 18-22 9 0 18-22 9 0 18"/>:
-        <path d="M-49 10h9a10 10 0 0 1 20 0 10 10 0 0 1 20 0h46M12 -4l19 14-19 14zM32 -4v28"/>}
-      <text y="68">{i?'隔离调频':'升压稳压'}</text>
-      <Hit x={0} y={0} id={id} open={open} w={134} h={184}/>
-    </g>)}
-    <text x="137" y="52">{state.pfc.vacRms}{state.sagVacRms<state.pfc.vacRms?' → '+state.sagVacRms:''} V AC</text>
-    <text x="413" y="52">{state.pfc.vBusTarget} V BUS</text>
-    <text x="765" y="52">{state.targetVout} V DC</text>
-  </>
-}
-
 function currents(model:Props,t:number):CircuitState{
   if(model.lab==='llc'){
     const x=getLlcPhaseState(model.state.llc,model.op,t)
@@ -269,15 +236,6 @@ function currents(model:Props,t:number):CircuitState{
       amps[(x.commutating?'coss':x.deadTime?'body':'q')+(i+1)]=current
     })
     return {amps,gates:[x.q1On,x.q2On,x.q2On,x.q1On],description:x.description,energy:x.inductorEnergy01,level:x.bulkLevel01}
-  }
-  if(model.lab==='cascade'){
-    const x=model.op.waveforms[Math.min(model.op.waveforms.length-1,Math.floor(t*model.op.waveforms.length))]
-    const sin=Math.sin(x.timeMs*model.state.pfc.freqLine*Math.PI/500)
-    const out=2*x.delivered*sin**2/x.bus
-    const demand=(x.powerOut+model.op.losses.llc)/x.bus
-    return {amps:{line:x.delivered/x.vacRms*Math.SQRT2*sin,out,demand,cap:out-demand,load:x.powerOut/x.vOut},
-      gates:[],energy:0,level:Math.min(1,(x.bus/430)**2),
-      description:x.timeMs+' ms · '+(out>demand?'PFC 补充母线能量':'母线放电支持 LLC')+' · '+x.bus.toFixed(1)+' V'}
   }
   const passive=model.state.pfc.mode==='rectifier'
   const half=passive?(t%1<0.5?1:-1):model.half
@@ -302,17 +260,14 @@ function currents(model:Props,t:number):CircuitState{
 export function PcbSchematic(props:Props) {
   const {state,lab,title}=props
   const [part,open]=useState<Part>()
-  const {phase,playing,play,seek}=usePhase()
+  const {phase,seek}=usePhase()
   const circuit=currents(props,phase)
-  const report=useContext(ReportStage)
-  useLayoutEffect(()=>report(circuit.description),[report,circuit.description])
-  const svg=useCircuitClock(playing)
   const half=props.lab==='pfc'&&state.pfc.mode!=='rectifier'?props.half:phase%1<0.5?1:-1
-  const bad=props.lab==='llc'?props.op.phaseDeg<=0:props.lab==='pfc'&&props.op.pf<0.9
+  const bad=props.lab==='llc'?props.op.phaseDeg<=0:props.op.pf<0.9
   const full=state.llc.topology==='full-bridge'
   const passive=state.pfc.mode==='rectifier',totem=state.pfc.mode==='totem-pole'
   const badge=props.lab==='llc'?props.op.zvs?'✓ ZVS 软开关达成':bad?'容性区 · 失谐':'换流电荷不足':
-    props.lab==='pfc'?'PF '+props.op.pf.toFixed(4):'η '+props.op.efficiency.toFixed(2)+'%'
+    'PF '+props.op.pf.toFixed(4)
   useEffect(()=>{
     if(!part)return
     function dismiss(event:KeyboardEvent){
@@ -331,39 +286,26 @@ export function PcbSchematic(props:Props) {
       seek(samples.indexOf(peak)/(samples.length-1))
     }
   }
-  const total=props.lab==='cascade'?props.op.durationMs:360
-  return <article className="glass pcb">
-    <h2><CircuitBoard/>{title}
-      <b className={'ml-auto '+(bad||(props.lab==='llc'&&!props.op.zvs)?'warn':'good')}>{badge}</b>
-    </h2>
-    <div className="drawing">
-      <div className="readout">{circuit.description}</div>
-      <Circuit.Provider value={circuit}>
-      <svg viewBox="0 -36 860 354" ref={svg} aria-label={title}>
-        {lab==='llc'?<Resonant full={full} open={open}/>:lab==='pfc'?
-          <FrontEnd passive={passive} totem={totem} open={open}/>:<Stages open={open} state={state}/>}
-      </svg>
-      </Circuit.Provider>
-      <div className="pcb-foot">{props.action}<small>点元件看原理</small></div>
-      {part&&<div className="part-backdrop" onClick={e=>{if(e.target===e.currentTarget)open(undefined)}}>
+  const guide=props.lab==='llc'?llcGuide(props.op,state.llc.fswKhz,full,phase,circuit):
+    pfcGuide(state.pfc.mode,props.op,half,props.setHalf,circuit)
+  const controls=lab==='pfc'?<div className="half-cycle" role="group" aria-label="AC 半周">
+        {([1,-1] as const).map(h=><button key={h} aria-pressed={half===h} onClick={()=>selectHalf(h)}>
+          {h===1?'正半周(+)':'负半周(-)'}</button>)}
+      </div>:undefined
+  const overlay=part&&<div className="part-backdrop" onClick={e=>{if(e.target===e.currentTarget)open(undefined)}}>
         <div className="part-info" role="dialog" aria-label={tips[part][0]}>
           <h2>{tips[part][0]}<button className="ml-auto icon" aria-label="关闭说明" onClick={()=>open(undefined)}><X/></button></h2>
           <p>{tips[part][1]}</p>
           <Formula math={tips[part][2]} block/>
         </div>
-      </div>}
-    </div>
-    <div className="microscope">
-      {lab==='pfc'?<div className="half-cycle" role="group" aria-label="AC 半周">
-        {([1,-1] as const).map(h=><button key={h} aria-pressed={half===h} onClick={()=>selectHalf(h)}>
-          {h===1?'正半周(+)':'负半周(-)'}</button>)}
-      </div>:<strong>{lab==='cascade'?'瞬态回放':'时间显微镜'}</strong>}
-      <button className="icon" onClick={()=>play(!playing)} aria-label={playing?'暂停动画':'播放动画'}>{playing?<Pause/>:<Play/>}</button>
-      <SpeedButton/>
-      <input type="range" aria-label={lab==='cascade'?'回放时间 ms':'相位游标'} min="0" max={total} step={lab==='cascade'?0.25:0.1} value={phase*total}
-        style={{'--fill':phase*100+'%'} as React.CSSProperties}
-        onPointerDown={()=>play(false)} onChange={e=>seek(e.target.valueAsNumber/total)}/>
-      <span>{lab==='cascade'?Number((phase*total).toFixed(2))+' ms':Math.round(phase*360)+'°'}</span>
-    </div>
-  </article>
+      </div>
+  return <Board wide title={title} stage={circuit.description} badge={badge}
+    warning={bad||(props.lab==='llc'&&!props.op.zvs)} guide={guide} controls={controls}
+    overlay={overlay}
+    actions={<>{props.action}<small>点元件看原理</small></>}>
+    <Circuit.Provider value={circuit}>
+      {lab==='llc'?<Resonant full={full} open={open}/>:
+          <FrontEnd passive={passive} totem={totem} open={open}/>}
+    </Circuit.Provider>
+  </Board>
 }

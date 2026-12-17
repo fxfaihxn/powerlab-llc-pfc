@@ -1,14 +1,14 @@
-import {Monitor,Slider,Telemetry,Theory,Tuning} from '../components/LabControls'
+import {patchInput,Monitor,Slider,Telemetry,Theory,Tuning} from '../components/LabControls'
 import {ForwardBoard} from '../components/IsolatedBoard'
 import {Oscilloscope} from '../components/Oscilloscope'
 import {defaultForward as defaults,simulateForward,type ForwardInput} from '../engine/forward'
 
 export function forwardLab(p:ForwardInput,set:(p:ForwardInput)=>void){
-  const change=(patch:Partial<ForwardInput>)=>set({...p,...patch})
+  const change=patchInput(p,set)
   const op=simulateForward(p),s=op.switching
   const scope={syncPhase:true,duration:1000/p.fswKhz,unit:'μs',info:p.fswKhz+' kHz'}
   return {
-    canvas:<Monitor initial={['Vgs(Q1)','Vds(Q1)']} scopeName="同步驱动" label="磁复位"
+    canvas:<Monitor initial={['Vgs(Q1)','Vds(Q1)']}
       pcb={<ForwardBoard op={op} vin={p.vInDc}/>}
       scope={<Oscilloscope {...scope} title="同步驱动" channels={[
         {label:'Vgs(Q1)',unit:'V',data:s.map(x=>x.vgsQ1)},

@@ -1,5 +1,5 @@
 import {BusMonitor} from '../components/BusMonitor'
-import {Slider,Telemetry,Toggle,Tuning} from '../components/LabControls'
+import {patchInput,Slider,Telemetry,Toggle,Tuning} from '../components/LabControls'
 import {Formula} from '../components/Formula'
 import {TermTip} from '../components/TermTip'
 import {defaultCan,defaultI2c,hex,highThreshold,simulateCan,simulateI2c,type CanInput,type I2cInput} from '../engine/comms'
@@ -27,7 +27,7 @@ function CanGuide(){
 }
 
 export function canLab(p:CanInput,set:(p:CanInput)=>void){
-  const change=(patch:Partial<CanInput>)=>set({...p,...patch})
+  const change=patchInput(p,set)
   const op=simulateCan(p)
   return {
     canvas:<BusMonitor can title="CAN 标准数据帧" status={p.kbps+' kbps · '+hex(op.id,3)}
@@ -98,7 +98,7 @@ function I2cGuide(){
 }
 
 export function i2cLab(p:I2cInput,set:(p:I2cInput)=>void){
-  const change=(patch:Partial<I2cInput>)=>set({...p,...patch})
+  const change=patchInput(p,set)
   const op=simulateI2c(p),idx=commands.indexOf(p.command)
   return {
     canvas:<BusMonitor key={p.command+'-'+p.ack} title="I2C / PMBus" status={p.khz+' kHz · '+(op.risk?'RC 超标':p.ack?hex(p.command):'NACK')}

@@ -1,16 +1,15 @@
-import {Monitor,Slider,Telemetry,Theory,Tuning} from '../components/LabControls'
+import {patchInput,Monitor,Slider,Telemetry,Theory,Tuning} from '../components/LabControls'
 import {FlybackBoard} from '../components/IsolatedBoard'
 import {Oscilloscope} from '../components/Oscilloscope'
 import {defaultFlyback as defaults,simulateFlyback,type FlybackInput} from '../engine/flyback'
 
 export function flybackLab(p:FlybackInput,set:(p:FlybackInput)=>void){
-  const change=(patch:Partial<FlybackInput>)=>set({...p,...patch})
+  const change=patchInput(p,set)
   const op=simulateFlyback(p),s=op.switching
   const duration=1000/p.fswKhz
   const scope={syncPhase:true,duration,unit:'μs',info:p.fswKhz+' kHz · '+op.mode}
   return {
     canvas:<Monitor slowWindow={{start:op.duty,width:op.clampTime}} initial={['Vds(Q1)','Vgs(Q1)']} pcb={<FlybackBoard op={op} vin={p.vInDc} power={p.powerOut}/>}
-      label="绕组电流" scopeName="开关应力"
       scope={<Oscilloscope {...scope} title="开关应力" channels={[
         {label:'Vds(Q1)',unit:'V',data:s.map(x=>x.vdsQ1)},
         {label:'Vgs(Q1)',unit:'V',data:s.map(x=>x.vgsQ1)},

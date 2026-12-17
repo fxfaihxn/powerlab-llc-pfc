@@ -1,10 +1,15 @@
 import { type CSSProperties, type ReactNode } from 'react'
 import { useContext, useEffect, useState } from 'react'
-import { Gauge, Minus, Plus, RotateCcw, SlidersHorizontal } from 'lucide-react'
-import type { LabState } from '../engine/missions'
+import { Gauge, RotateCcw, SlidersHorizontal } from 'lucide-react'
+import {defaultLlc} from '../engine/llc'
+import {defaultPfc} from '../engine/pfc'
 import { Stage } from './LayoutShell'
 import {TermTip} from './TermTip'
 import { Formula } from './Formula'
+
+export const defaultLab={pfc:defaultPfc,llc:defaultLlc}
+export type LabState=typeof defaultLab
+export const patchInput=<T,>(p:T,set:(next:T)=>void)=>(patch:Partial<T>)=>set({...p,...patch})
 
 export interface LabProps {
   cause?:string
@@ -27,30 +32,25 @@ export function Slider({label,value,min,max,change,unit,step=1,digits=step<0.1?2
   label:string,value:number,min:number,max:number,change:(v:number)=>void,unit:string,step?:number,digits?:number
 }){
   const display=format?format(value):(value.toFixed(digits)+' '+unit).trim()
-  // An exact preset (e.g. 0.1728 Ω) can fall between two manual steps.
-  function shift(dir:number){
-    const index=+((value-min)/step).toFixed(8)
-    const next=dir>0?Math.floor(index)+1:Math.ceil(index)-1
-    change(Math.max(min,Math.min(max,+(min+next*step).toFixed(4))))
-  }
   return <div className="slider">
     <span>{label}</span>
-    <button aria-label={'减小'+label} disabled={value<=min} onClick={()=>shift(-1)}><Minus/></button>
     <input type="range" aria-label={label} aria-valuetext={display} min={min} max={max} step={step} value={value}
       disabled={max<=min} onChange={e=>change(e.target.valueAsNumber)}
       style={{'--fill': (value-min)*100/(max-min||1)+'%'} as CSSProperties}/>
-    <button aria-label={'增大'+label} disabled={value>=max} onClick={()=>shift(1)}><Plus/></button>
     <output>{display}</output>
   </div>
 }
 
 export function Tuning({children,presets,reset,cause,title}:{title?:string,cause?:string,children:ReactNode,presets:Record<string,()=>void>,reset:()=>void}){
   const [lastInput,mark]=useState(0)
+  const explain=cause!==undefined
   useEffect(()=>{
-    if(!lastInput)return
+    if(!lastInput||!explain)return
     const timer=setTimeout(()=>mark(0),4000)
-    return ()=>clearTimeout(timer)
-  },[lastInput])
+    const hide=()=>{if(document.hidden)mark(0)}
+    document.addEventListener('visibilitychange',hide)
+    return ()=>{clearTimeout(timer);document.removeEventListener('visibilitychange',hide)}
+  },[lastInput,explain])
   return <article className="glass tuning" onInputCapture={()=>mark(Date.now())}
     onClickCapture={e=>{if((e.target as Element).closest('button'))mark(0)}}>
     <h2>{cause&&lastInput>0?<span className="cause" role="status">{cause}</span>:<><SlidersHorizontal/>{title??<>参数调节 <em>Converter Tuning</em></>}</>}

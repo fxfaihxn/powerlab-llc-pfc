@@ -1,4 +1,5 @@
-import {Board} from './RectifierBoard'
+import {Board} from './SchematicLightbox'
+import {dabGuide,flybackGuide,forwardGuide} from '../data/circuitModes'
 import {Conductor as Wire,Junction,Mosfet,PowerDiode} from './PowerSymbols'
 import {usePhase} from './Microscope'
 import type {simulateFlyback} from '../engine/flyback'
@@ -8,12 +9,6 @@ import type {simulateDab} from '../engine/dab'
 type Flyback=ReturnType<typeof simulateFlyback>
 type Forward=ReturnType<typeof simulateForward>
 type Dab=ReturnType<typeof simulateDab>
-
-function Steps({items}:{items:[string,number][]}){
-  const {seek}=usePhase()
-  return <div className="switches steps">{items.map(([name,t])=>
-    <button key={name} onClick={()=>seek(t)}>{name}</button>)}</div>
-}
 
 // Both currents are signed from the upper terminal down through the winding.
 function Transformer({pri,sec,invert=false}:{pri:number,sec:number,invert?:boolean}){
@@ -69,17 +64,13 @@ export function FlybackBoard({op,vin,power}:{op:Flyback,vin:number,power:number}
   const {q1On:on,d1On:off,rcdOn,iPri,iSec}=op.at(phase)
   const stage=on?'Q1 ON · 原边储能，Co 供电':rcdOn?'RCD 钳位吸收漏感尖峰（教学慢放）':
     off?'D1 ON · 副边释放磁能':'DCM · 两侧截止，漏极自由振铃'
-  const steps:[string,number][]=[['储能',op.duty/2]]
-  if(op.clampTime)steps.push(['RCD',op.duty+op.clampTime/3])
-  steps.push(['释能',(op.duty+op.end)/2])
-  if(op.end<1)steps.push(['振铃',(1+op.end)/2])
   // The local clamp is drawn as a leakage-current pulse. The model has
   // no R or C values, so only show the fast charging loop, not an invented
   // bleed current through the parallel resistor.
   const clamp=rcdOn?op.peak*(1-(phase-op.duty)/op.clampTime):0
   const winding=iPri+clamp
   return <Board title="反激 Flyback" badge={op.mode+' · 12 V'} warning={op.vdsPeak>=600}
-    stage={stage} actions={<Steps items={steps}/>}>
+    stage={stage} guide={flybackGuide(op,phase)}>
     <circle cx="44" cy="200" r="34"/><text x="44" y="208">DC</text><text x="84" y="103">{vin}V</text>
     <Wire d="M44 166V54H181" current={iPri}/>
     <Wire d="M181 54H325V136H430" current={winding}/>
@@ -107,11 +98,11 @@ export function FlybackBoard({op,vin,power}:{op:Flyback,vin:number,power:number}
 // i is positive leaving the first leg toward the dotted terminal.
 // A negative rail current returns energy to the DC port. The far rail
 // segments carry only the current of the second leg, not the whole bridge.
-function Bridge({right=false,gates,forward=false,volts,i}:{
-  right?:boolean,gates:boolean[],forward?:boolean,volts:number,i:number
+function Bridge({right=false,body=[],gates,forward=false,volts,i}:{
+  right?:boolean,body?:boolean[],gates:boolean[],forward?:boolean,volts:number,i:number
 }){
   const x=(v:number)=>right?1000-v:v
-  const currents=[i,-i,-i,i].map((amp,k)=>gates[k]?amp:0)
+  const currents=[i,-i,-i,i].map((amp,k)=>gates[k]||body[k]?amp:0)
   const port=currents[0]+currents[2]
   const ac=right?'secondary-lead':'primary-lead'
   return <>
@@ -134,7 +125,7 @@ function Bridge({right=false,gates,forward=false,volts,i}:{
         {diode?<><PowerDiode x={cx} y={y} name={name} angle={-90} current={currents[k]}/>
           <text x={cx+labelX} y={y-5}>{name}</text>
           <text className={on?'on':'off'} x={cx+labelX} y={y+28}>{on?'ON':'OFF'}</text></>:
-          <Mosfet x={cx} y={y} name={name} on={on} current={currents[k]} labelX={labelX}/>}
+          <Mosfet x={cx} y={y} name={name} on={on} body={body[k]} current={currents[k]} labelX={labelX}/>}
         <Wire d={`M${cx} ${y+half}V${top?tap:382}`} current={currents[k]} gold={right||diode}/>
       </g>
     })}
@@ -153,23 +144,29 @@ export function ForwardBoard({op,vin}:{op:Forward,vin:number}){
   const sec=on?iLout:0
   return <Board title="双管正激 Forward" warning={op.saturationWarning}
     badge={op.saturationWarning?'磁饱和预警':op.vOut.toFixed(1)+' V'} stage={stage}
-    actions={<Steps items={[[ '传能',op.duty/2],['磁复位',1.5*op.duty],['死区',(1+op.resetEnd)/2]]}/>}>
+    guide={forwardGuide(op,phase)}>
     <Bridge forward gates={[on,reset,reset,on]} volts={vin} i={i}/>
     <Transformer pri={i} sec={-sec}/>
     <Output forward conduct={on} rectified={sec} inductor={iLout} load={op.powerOut/op.vOut} vOut={op.vOut}/>
   </Board>
 }
 
-export function DabBoard({op,v1,v2}:{op:Dab,v1:number,v2:number}){
-  const {phase}=usePhase()
+export function DabBoard({op,v1,v2,shift}:{shift:number,op:Dab,v1:number,v2:number}){
+  const {phase,snapshot}=usePhase()
+  const dead=snapshot==='dab-dead'
   const {gates,iLk}=op.at(phase)
   const flow=Math.sign(op.power)
   const secondary=-iLk*op.m*v1/v2
-  const stage=flow>0?'正向充电 V1 → V2':flow<0?'反向回馈 V2 → V1':'零移相 · 净功率为零'
+  // At the falling edge only the switching bridge enters dead time.
+  // Negative drain-to-source current selects the conducting body diodes.
+  const drive=gates.map((on,k)=>on&&!(dead&&(k<4||!shift)))
+  const body=gates.map((_,k)=>dead&&(k<4||!shift)&&
+    (k<4?iLk:secondary)*[1,-1,-1,1][k%4]<-1e-10)
+  const stage=(dead?'死区换流 · ':'')+(flow>0?'正向充电 V1 → V2':flow<0?'反向回馈 V2 → V1':'零移相 · 净功率为零')
   return <Board title="双有源桥 DAB" badge={op.power.toFixed(0)+' W'} stage={stage}
-    actions={<Steps items={[[ '0°',0],['90°',0.25],['180°',0.5],['270°',0.75]]}/>}>
-    <Bridge gates={gates.slice(0,4)} volts={v1} i={iLk}/>
-    <Bridge right gates={gates.slice(4)} volts={v2} i={secondary}/>
+    guide={dabGuide(op,shift,phase,dead,drive,body)}>
+    <Bridge body={body.slice(0,4)} gates={drive.slice(0,4)} volts={v1} i={iLk}/>
+    <Bridge right body={body.slice(4)} gates={drive.slice(4)} volts={v2} i={secondary}/>
     <Wire d="M354 136a12 12 0 0 1 24 0 a12 12 0 0 1 24 0 a12 12 0 0 1 24 0H430" current={iLk}/>
     <text x="391" y="177">Lk</text>
     <Transformer pri={iLk} sec={secondary}/>

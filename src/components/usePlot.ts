@@ -55,49 +55,22 @@ export function nearest(value:number) {
   return value<Math.sqrt(upper*lower)?lower:upper
 }
 
-export function useScopeGestures(canvas:React.RefObject<HTMLCanvasElement|null>, actions:{
-  wheel:(event:WheelEvent,direction:number)=>void
-  pinch:(vertical:boolean,factor:number,anchor:number,finish:boolean)=>void
-  position:(x:number)=>number
-  cancelDrag:()=>void
-}) {
-  const latest=useRef(actions)
-  useLayoutEffect(()=>{latest.current=actions})
+// Subscribe once, while retaining the latest scales and channel selection.
+export function useWheel<T extends HTMLElement|SVGSVGElement>(target:React.RefObject<T|null>,
+  handle:(event:WheelEvent,direction:number)=>void,enabled=true){
+  const latest=useRef(handle)
+  useLayoutEffect(()=>{latest.current=handle})
   useLayoutEffect(()=>{
-    const el=canvas.current!
-    let gesture:{vertical:boolean,distance:number,anchor:number}|undefined
-    function wheel(e:WheelEvent) {
+    if(!enabled)return
+    const el=target.current!
+    function wheel(e:Event){
+      if(!(e instanceof WheelEvent))return
       const delta=e.deltaY||(e.shiftKey?e.deltaX:0)
-      if(!delta)return
-      e.preventDefault()
-      latest.current.wheel(e,Math.sign(delta))
+      if(delta)latest.current(e,Math.sign(delta))
     }
-    function touch(e:TouchEvent){
-      if(e.touches.length<2){
-        if(gesture)latest.current.pinch(gesture.vertical,1,gesture.anchor,true)
-        gesture=undefined
-        return
-      }
-      if(e.cancelable)e.preventDefault()
-      latest.current.cancelDrag()
-      const [a,b]=[e.touches[0],e.touches[1]]
-      const dx=a.clientX-b.clientX,dy=a.clientY-b.clientY
-      const distance=Math.max(1,Math.hypot(dx,dy))
-      if(!gesture){
-        gesture={vertical:Math.abs(dy)>=Math.abs(dx),distance,anchor:latest.current.position((a.clientX+b.clientX)/2)}
-      }else{
-        latest.current.pinch(gesture.vertical,gesture.distance/distance,gesture.anchor,false)
-        gesture.distance=distance
-      }
-    }
-    const types=['touchstart','touchmove','touchend','touchcancel'] as const
-    types.forEach(type=>el.addEventListener(type,touch,{passive:false}))
     el.addEventListener('wheel',wheel,{passive:false})
-    return ()=>{
-      types.forEach(type=>el.removeEventListener(type,touch))
-      el.removeEventListener('wheel',wheel)
-    }
-  },[canvas])
+    return ()=>el.removeEventListener('wheel',wheel)
+  },[target,enabled])
 }
 
 export function grid(c: CanvasRenderingContext2D, w:number, h:number, top:number, low:number, duration:number, unit='') {

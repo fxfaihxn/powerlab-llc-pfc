@@ -1,42 +1,10 @@
-import {Conductor as Wire,Junction,Mosfet,PowerDiode,useCircuitClock} from './PowerSymbols'
-import { useContext, useEffect, type ReactNode } from 'react'
-import { CircuitBoard, Pause, Play } from 'lucide-react'
-import { SpeedButton,usePhase } from './Microscope'
-import { ReportStage } from './LayoutShell'
-import { getInterleavedPhaseState, type InterleavedPfcInput, type simulateInterleavedPfc } from '../engine/interleavedPfc'
-import { getViennaPhaseState, type ViennaInput } from '../engine/vienna'
-
-export function Board({title,badge,stage,actions,children,warning=false,zvsPhase,sector}:{
-  sector?:number
-  title:string,badge:string,stage:string,actions:ReactNode,children:ReactNode,warning?:boolean,zvsPhase?:number
-}){
-  const report=useContext(ReportStage)
-  useEffect(()=>report(stage),[stage,report])
-  const {phase,playing,play,seek}=usePhase()
-  const svg=useCircuitClock(playing)
-  return <article className="glass pcb rectifier">
-    <h2><CircuitBoard/>{title}<b className={'ml-auto '+(warning?'warn':'good')}>{badge}</b></h2>
-    {sector!==undefined&&<div className="sector-picker" role="group" aria-label="定位扇区">
-      {[1,2,3,4,5,6].map(n=><button key={n} aria-pressed={sector===n}
-        onClick={()=>seek((n-0.5)/6)}>扇区 {n}</button>)}
-    </div>}
-    <div className="drawing">
-      <div className="readout">{stage}</div>
-      <svg ref={svg} viewBox="0 0 1000 400" aria-label={title}>{children}</svg>
-      <div className="pcb-foot">{actions}</div>
-    </div>
-    <div className="microscope">
-      {zvsPhase===undefined?<strong>相位</strong>:
-        <button className="good" title="定位到 L1 反向电流经体二极管续流的死区" onClick={()=>seek(zvsPhase)}>看 ZVS</button>}
-      <button className="icon" onClick={()=>play(!playing)} aria-label={playing?'暂停动画':'播放动画'}>{playing?<Pause/>:<Play/>}</button>
-      <SpeedButton/>
-      <input type="range" aria-label="相位游标" min="0" max="360" step="0.001" value={phase*360}
-        style={{'--fill':phase*100+'%'} as React.CSSProperties}
-        onPointerDown={()=>play(false)} onChange={e=>seek(e.target.valueAsNumber/360)}/>
-      <span>{Math.round(phase*360)}°</span>
-    </div>
-  </article>
-}
+import {Conductor as Wire,Junction,Mosfet,PowerDiode} from './PowerSymbols'
+import type {ReactNode} from 'react'
+import {usePhase} from './Microscope'
+import {Board} from './SchematicLightbox'
+import {multiGuide,viennaGuide} from '../data/circuitModes'
+import {getInterleavedPhaseState,type InterleavedPfcInput,type simulateInterleavedPfc} from '../engine/interleavedPfc'
+import {getViennaPhaseState,getViennaModeState,viennaModes,type ViennaInput} from '../engine/vienna'
 
 function Source({x,y}:{x:number,y:number}){
   return <g transform={`translate(${x} ${y})`}>
@@ -69,7 +37,7 @@ export function MultiBoard({p,op,actions}:{p:InterleavedPfcInput & {freqLine?:50
     [s.sl1On?'SL1 负半周':'SL2 正半周',...legs.map((l,k)=>'L'+(k+1)+' '+l.state)].join(' · ')
   const bus=sum(arms.map(l=>l.high?l.i:0))
   return <Board title="交错并联图腾柱 PFC" stage={stage} badge={p.mode.toUpperCase()+' · '+360/p.phases+'°'} actions={actions}
-    zvsPhase={deadFraction?1-deadFraction/2:undefined}>
+    guide={multiGuide(p.mode,op.duty,deadFraction,arms)}>
     <Source x={42} y={200}/>
     <Wire d="M42 175V140H103" current={s.iIn}/>
     {legs.map(({x,y,i},k)=>{
@@ -126,13 +94,17 @@ function Rail({x,ys,amps,out}:{x:number,ys:number[],amps:number[],out:number}){
 }
 
 export function ViennaBoard({p,actions}:{p:ViennaInput,actions:ReactNode}){
-  const {phase}=usePhase()
-  const s=getViennaPhaseState(p,phase)
+  const {phase,snapshot}=usePhase()
+  const live=getViennaPhaseState(p,phase)
+  const mode=viennaModes.find(id=>id===snapshot)
+  const s=mode?getViennaModeState(p,live.sector,mode):live
   const stage='扇区 '+s.sector+' / 6 · '+s.legs.map((l,k)=>'ABC'[k]+(l.on?(l.i<0?' ← N':' → N'):l.upper?' → +':' ← −')).join('　')
   const ys=[76,200,324]
   const upper=s.legs.map(l=>l.upper?l.i:0),lower=s.legs.map(l=>l.lower?l.i:0)
   const neutral=s.legs.map(l=>l.on?l.i:0)
-  return <Board title="三相维也纳整流器" sector={s.sector} stage={stage} badge={'ΔN '+s.vNeutralOffset.toFixed(1)+' V'} actions={actions}>
+  const load=p.powerOut/p.vBusTarget
+  const topCap=sum(upper)-load,bottomCap=-sum(lower)-load
+  return <Board title="三相维也纳整流器" sector={s.sector} guide={viennaGuide(s)} stage={stage} badge={'ΔN '+s.vNeutralOffset.toFixed(1)+' V'} actions={actions}>
     <Rail x={624} ys={ys.map(y=>y-48)} amps={upper} out={12}/>
     <Rail x={694} ys={ys} amps={neutral} out={200}/>
     <Rail x={764} ys={ys.map(y=>y+48)} amps={lower} out={388}/>
@@ -164,12 +136,17 @@ export function ViennaBoard({p,actions}:{p:ViennaInput,actions:ReactNode}){
         })}
       </g>
     })}
-    <Wire d="M858 12V94" current={sum(upper)}/><Wire d="M858 118V200" current={sum(upper)}/>
-    <Wire d="M858 200V282" current={-sum(lower)} gold/><Wire d="M858 306V388" current={-sum(lower)} gold/>
+    <Wire d="M858 12V94" current={topCap}/><Wire d="M858 118V200" current={topCap}/>
+    <Wire d="M858 200V282" current={bottomCap} gold/><Wire d="M858 306V388" current={bottomCap} gold/>
+    <Wire d="M858 12H979V157" current={load}/>
+    <path d="M979 157l-10 12 20 16 -20 16 20 16 -10 14"/>
+    <Wire d="M979 231V388H858" current={load} gold/>
+    <text x="932" y="205">负载</text>
+    <Junction x={858} y={12}/><Junction x={858} y={388}/>
     <path d="M834 94H882 M834 118H882 M834 282H882 M834 306H882"/>
     <Junction x={858} y={200}/><text x="810" y="176">N</text>
     <text x="936" y="112">Cbus+</text><text x="936" y="300">Cbus−</text>
-    <text x="930" y="39">+{s.vBusPos.toFixed(0)}V</text>
-    <text x="930" y="377">{s.vBusNeg.toFixed(0)}V</text>
+    <text x="916" y="39">+{s.vBusPos.toFixed(0)}V</text>
+    <text x="916" y="377">{s.vBusNeg.toFixed(0)}V</text>
   </Board>
 }

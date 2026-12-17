@@ -1,7 +1,7 @@
-import type {Lab,LabState} from '../engine/missions'
+import type {LabState} from './LabControls'
 import {operatingPoint} from '../engine/llc'
 
-export function explanation(lab:Lab,old:LabState,next:LabState){
+export function explanation(lab:keyof LabState,old:LabState,next:LabState){
   const {pfc:p,llc:l}=next
   const direction=(a:number,b:number)=>a>b?'升高':'降低'
   if(lab==='llc'){
@@ -15,11 +15,6 @@ export function explanation(lab:Lab,old:LabState,next:LabState){
       :l.lmUh!==prev.lmUh?'励磁电感变化，换流电流随之改变'
       :'开关频率 '+l.fswKhz+' kHz'
     return reason+' → '+(op.phaseDeg<=0?'容性区电流超前，失去 ZVS！':op.zvs?'电流滞后，死区内足以将 Vds 拉到零。':'电流虽滞后，换流电荷仍不足，有硬开关风险。')
-  }
-  if(lab==='cascade'){
-    if(next.loadFactor!==old.loadFactor)return '负载变化 → 取电功率改变，PFC 调整补能，LLC 调频稳压。'
-    if(next.sagVacRms!==old.sagVacRms||p.vacRms!==old.pfc.vacRms)
-      return '输入跌落 '+(p.vacRms-next.sagVacRms)+' V → 跌幅越大，越需要母线电容短时补能。'
   }
   const prev=old.pfc
   if(p.mode==='rectifier')return '无 PFC → 只有输入峰值附近能给电容补电，电流集中成尖峰。'

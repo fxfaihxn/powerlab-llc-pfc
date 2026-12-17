@@ -1,10 +1,10 @@
-import { Monitor, Slider, Telemetry, Theory, Toggle, Tuning } from '../components/LabControls'
+import {patchInput, Monitor, Slider, Telemetry, Theory, Toggle, Tuning } from '../components/LabControls'
 import { Oscilloscope } from '../components/Oscilloscope'
 import { ViennaBoard } from '../components/RectifierBoard'
 import { defaultVienna as defaults, simulateVienna, type ViennaInput } from '../engine/vienna'
 
 export function viennaLab(p:ViennaInput,set:(p:ViennaInput)=>void){
-  const change=(patch:Partial<ViennaInput>)=>set({...p,...patch})
+  const change=patchInput(p,set)
   const op=simulateVienna(p)
   const w=op.waveforms
   const duration=1000/p.freqLine
@@ -16,7 +16,7 @@ export function viennaLab(p:ViennaInput,set:(p:ViennaInput)=>void){
   const line=['Va','Vb','Vc','Ia','Ib','Ic'] as const
   const events:[number,string][]=Array.from({length:6},(_,i)=>[duration*i/6,'S'+(i+1)])
   return {
-    canvas:<Monitor initial={['Va','Vb','Vc']} scopeName="三相输入" label="三电平母线" period={24000} medium
+    canvas:<Monitor initial={['Va','Vb','Vc']} period={36000} defaultSpeed={0.35}
       pcb={<ViennaBoard p={p} actions={actions}/>}
       scope={<Oscilloscope syncPhase title="三相输入" unit="ms" duration={duration} info={info} events={events}
         channels={line.map((label,i)=>({label,unit:i<3?'V':'A',enabled:i<3,

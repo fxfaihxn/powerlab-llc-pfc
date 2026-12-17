@@ -1,8 +1,6 @@
 import {describe, expect, it} from 'vitest'
 import {defaultPfc, simulatePfc} from './pfc'
 import {defaultLlc, simulateLlc, operatingPoint, boundaryFn} from './llc'
-import {simulateCascade, defaultCascade} from './cascade'
-import {missions} from './missions'
 
 describe('PFC', () => {
   it('keeps switching and line periods and amplitudes in physical units',()=>{
@@ -53,28 +51,7 @@ it('LLC phase, bridge scaling and periodicity', () => {
   expect(meanPower / op.powerOut).toBeCloseTo(1,1)
 })
 
-it('closes the two loops and balances losses', () => {
-  const op = simulateCascade(defaultCascade)
-  expect(op.durationMs).toBe(200)
-  expect(op.waveforms[160].timeMs).toBe(160*op.sampleMs)
-  expect(op.efficiency).toBeCloseTo(op.pfcEfficiency * op.llcEfficiency / 100)
-  expect(op.powerIn - op.powerOut).toBeCloseTo(Object.values(op.losses).reduce((a,b)=>a+b))
-  expect(op.waveforms[160].vacRms).toBe(110)
-  expect(op.waveforms[440].powerOut).toBeGreaterThan(op.waveforms[300].powerOut)
-  expect(op.waveforms.some(p=>p.fswKhz !== op.waveforms[0].fswKhz)).toBe(true)
-})
-
-it.each(missions)('$id resets and is solvable', m => {
-  const preset = structuredClone(m.preset)
-  expect(m.evaluate(preset).passed).toBe(false)
-  const solution = {...defaultCascade, pfc:{...defaultPfc,mode:'totem-pole' as const},
-    llc:{...m.preset.llc,fswKhz:100}}
-  expect(m.evaluate(solution).passed).toBe(true)
-  expect(preset).toEqual(m.preset)
-})
-
 it('rejects invalid input', () => {
   expect(()=>simulatePfc({...defaultPfc,vacRms:NaN})).toThrow(RangeError)
   expect(()=>simulateLlc({...defaultLlc,crNf:0})).toThrow(RangeError)
-  expect(()=>simulateCascade({...defaultCascade,sagVacRms:250})).toThrow(RangeError)
 })

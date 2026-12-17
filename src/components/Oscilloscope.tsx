@@ -1,7 +1,7 @@
 import { useLayoutEffect, useMemo, useRef, useState, type PointerEvent } from 'react'
 import { usePhase, useProbes } from './Microscope'
 import type { simulateLlc } from '../engine/llc'
-import { ceiling, nearest, palette, stepRange, trace, usePlot, useScopeGestures } from './usePlot'
+import { ceiling, nearest, palette, stepRange, trace, usePlot, useWheel } from './usePlot'
 
 export interface Channel {
   label:string
@@ -36,12 +36,12 @@ const clamp=(v:number,min:number,max:number)=>Math.min(max,Math.max(min,v))
 const fmt=(n:number)=>String(+n.toPrecision(4))
 const channelNames:Record<string,string>={
   IQ:'主开关管电流 IQ (Switch Current)',ID:'续流/整流支路电流 ID',IL:'电感电流 IL',
-  Vin:'交流输入电压',Iin:'输入电流',Vbulk:'直流母线电压',Vout:'输出电压',Vac:'交流输入有效值',
+  Vin:'交流输入电压',Iin:'输入电流',Vbulk:'直流母线电压',
   'IL+':'电感电流上包络','IL−':'电感电流下包络',Itotal:'各相电流之和',
   Ir:'谐振电流',Im:'励磁电流',Isec:'副边电流',Ipri:'原边电流',Ireset:'磁复位电流',
   ILout:'输出电感电流',ILk:'移相电感电流',Vab:'原边桥输出电压','Vcd′':'副边桥折算电压',
   Van:'A 相桥臂对中点电压','ΔN':'中点电位偏移','Vbus+':'正母线电压','Vbus−':'负母线电压',
-  Pout:'输出功率',fs:'开关频率',M:'电压增益',CAN_H:'CAN 高线电压',CAN_L:'CAN 低线电压',
+  CAN_H:'CAN 高线电压',CAN_L:'CAN 低线电压',
   Vdiff:'差分电压 CAN_H − CAN_L',Bit:'总线逻辑位',SCL:'串行时钟线',SDA:'串行数据线'
 }
 function channelName(label:string){
@@ -359,14 +359,14 @@ export function Oscilloscope(live:ScopeProps) {
   const choose=linked?probes.choose:setLocal
   const [stacked,setStacked]=useState(true)
   const [settings,set]=useState(()=>setup(measured,duration,unit))
-  // Keep at least ~5 pixels per switching cycle on a phone. The trace,
+  // At long time scales switch to the line average. The trace,
   // peak badge and both cursor readouts must all use the same sampler.
   const averaged=settings.time*10>Math.min(50*duration,5000)
   const signals=averaged?measured.map(s=>s.averageAt?
     {...s,sampleAt:s.averageAt,caption:s.label+' · 工频基波'}:s):measured
   const [rippleScale,saveRippleScale]=useState<Scale>()
   const [cursor,setCursor]=useState<number>()
-  const drag=useRef<{x:number,y:number,offset:number,scroll:number}|undefined>(undefined)
+  const drag=useRef<{x:number,y:number,offset:number}|undefined>(undefined)
   const tracks=signals.filter(s=>active.includes(s.label))
   tracks.sort((a,b)=>Number(!!b.sampleAt)-Number(!!a.sampleAt))
   const focus=tracks.find(s=>s.label===active[0])??tracks[0]??signals[0]
@@ -402,7 +402,8 @@ export function Oscilloscope(live:ScopeProps) {
     const rect=ref.current!.getBoundingClientRect()
     return clamp((x-rect.left-left)/(rect.width-left-right),0,1)
   }
-  function zoom(vertical:boolean,change:(v:number)=>number,anchor:number,target=focus){
+  function step(vertical:boolean,direction:number,anchor=0,target=focus){
+    const change=(value:number)=>stepRange(value,direction)
     if(vertical&&micro&&target===vin){
       setMicroDiv(prev=>clamp(change(prev),1e-8,5e6))
       return
@@ -421,9 +422,6 @@ export function Oscilloscope(live:ScopeProps) {
       const start=prev.offset+10*anchor*(prev.time-next)
       return {...prev,time:next,offset:sampleStep?clamp(start,0,Math.max(0,duration-10*next)):start}
     })
-  }
-  function step(vertical:boolean,direction:number,anchor=0){
-    zoom(vertical,v=>stepRange(v,direction),anchor)
   }
   function hit(clientX:number,clientY:number){
     const rect=ref.current!.getBoundingClientRect()
@@ -444,42 +442,28 @@ export function Oscilloscope(live:ScopeProps) {
     if(track!==focus)choose([track.label,...active.filter(label=>label!==track.label)])
   }
   const channelRow=useRef<HTMLDivElement>(null)
-  useLayoutEffect(()=>{
-    const row=channelRow.current!
-    function wheel(e:WheelEvent){
-      const label=(e.target as Element).closest('button')?.dataset.channel
-      const track=e.shiftKey?focus:signals.find(s=>s.label===label)
-      const delta=e.deltaY||(e.shiftKey?e.deltaX:0)
-      if(!track||!delta)return
-      e.preventDefault()
-      select(track)
-      zoom(true,v=>stepRange(v,Math.sign(delta)),0,track)
-    }
-    row.addEventListener('wheel',wheel,{passive:false})
-    return ()=>row.removeEventListener('wheel',wheel)
+  useWheel(channelRow,(e,direction)=>{
+    const label=(e.target as Element).closest('button')?.dataset.channel
+    const track=e.shiftKey?focus:signals.find(s=>s.label===label)
+    if(!track)return
+    e.preventDefault()
+    select(track)
+    step(true,direction,0,track)
   })
-  useScopeGestures(ref,{
-    wheel(e,direction){
-      const {track,vertical}=hit(e.clientX,e.clientY)
-      if(e.shiftKey)step(true,direction)
-      else if(vertical&&track){
-        select(track)
-        zoom(true,v=>stepRange(v,direction),0,track)
-      }else step(false,direction,position(e.clientX))
-    },
-    position,cancelDrag(){drag.current=undefined;setCursor(undefined)},
-    pinch(vertical,factor,anchor,finish){zoom(vertical,v=>finish?nearest(v):v*factor,anchor)}
+  useWheel(ref,(e,direction)=>{
+    e.preventDefault()
+    const {track,vertical}=hit(e.clientX,e.clientY)
+    if(e.shiftKey)step(true,direction)
+    else if(vertical&&track){
+      select(track)
+      step(true,direction,0,track)
+    }else step(false,direction,position(e.clientX))
   })
   function move(e:PointerEvent<HTMLCanvasElement>){
-    if(!e.isPrimary || (e.pointerType==='touch'&&!drag.current))return
+    if(!e.isPrimary)return
     const x=position(e.clientX)
     setCursor(x)
     if(drag.current){
-      const dy=drag.current.y-e.clientY
-      if(e.pointerType==='touch'&&Math.abs(dy)>Math.abs(drag.current.x-x)*e.currentTarget.clientWidth){
-        e.currentTarget.closest('.scope-scroll')!.scrollTop=drag.current.scroll+dy
-        return
-      }
       const start=drag.current.offset+(drag.current.x-x)*span
       set(prev=>({...prev,offset:sampleStep?clamp(start,0,Math.max(0,duration-span)):start}))
     }
@@ -524,7 +508,7 @@ export function Oscilloscope(live:ScopeProps) {
     <div ref={channelRow} className="scope-row scope-channels">
       <select aria-label="通道预设" value="" onChange={e=>{
         const value=e.target.value
-        choose(value==='mos'?mos:value==='bus'?['Vbulk',...labels.filter(x=>/^(Vin|Iin|Ir|Isec|Vac|Vout)$/.test(x))]:labels)
+        choose(value==='mos'?mos:value==='bus'?['Vbulk',...labels.filter(x=>/^(Vin|Iin|Ir|Isec)$/.test(x))]:labels)
       }}>
         <option disabled value="">体检</option>
         {mos.length>0&&<option value="mos">MOS 体检</option>}
@@ -549,7 +533,7 @@ export function Oscilloscope(live:ScopeProps) {
           onPointerDown={e=>{
             if(!e.isPrimary||e.button!==0)return
             e.currentTarget.setPointerCapture(e.pointerId)
-            drag.current={x:position(e.clientX),y:e.clientY,offset,scroll:e.currentTarget.closest('.scope-scroll')!.scrollTop}
+            drag.current={x:position(e.clientX),y:e.clientY,offset}
             move(e)
           }} onPointerMove={move} onPointerUp={release}
           onPointerCancel={()=>{drag.current=undefined;setCursor(undefined)}}/>

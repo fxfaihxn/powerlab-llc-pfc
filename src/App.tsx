@@ -1,10 +1,9 @@
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import { GlossaryPage } from './pages/GlossaryPage'
 import { OpenGlossary } from './components/TermTip'
 import { LayoutShell, type Module } from './components/LayoutShell'
 import { explanation } from './components/Explanation'
-import { defaultCascade } from './engine/cascade'
-import type { LabState } from './engine/missions'
+import {defaultLab,type LabState} from './components/LabControls'
 import { llcLab } from './pages/LlcLab'
 import { pfcLab } from './pages/PfcLab'
 import { interleavedPfcLab } from './pages/InterleavedPfcLab'
@@ -21,48 +20,44 @@ import { dabLab } from './pages/DabLab'
 import {canLab,i2cLab} from './pages/CommsLab'
 import {defaultCan,defaultI2c} from './engine/comms'
 
-const labs={llc:llcLab,pfc:pfcLab}
-type Lab=keyof typeof labs
+const initial={interleaved:defaultInterleavedPfc,vienna:defaultVienna,flyback:defaultFlyback,
+  forward:defaultForward,dab:defaultDab,can:defaultCan,i2c:defaultI2c}
+type Inputs=typeof initial
+type Lab=keyof LabState
+
 export default function App(){
   const [active,navigate]=useState<Module>('pfc')
   const [half,setHalf]=useState<1|-1>(1)
-  const [states,setStates]=useState<Record<Lab,LabState>>({llc:defaultCascade,pfc:defaultCascade})
+  const [states,setStates]=useState<Record<Lab,LabState>>({llc:defaultLab,pfc:defaultLab})
   const [causes,setCauses]=useState<Partial<Record<Lab,string>>>({})
   const [query,setQuery]=useState('')
-  const [multi,setMulti]=useState(defaultInterleavedPfc)
-  const [vienna,setVienna]=useState(defaultVienna)
-  const [flyback,setFlyback]=useState(defaultFlyback)
-  const [forward,setForward]=useState(defaultForward)
-  const [dab,setDab]=useState(defaultDab)
-  const [can,setCan]=useState(defaultCan)
-  const [i2c,setI2c]=useState(defaultI2c)
-  const shell={active,onNavigate:(id:Module)=>{setQuery('');navigate(id)}}
-  if(active==='glossary')return <LayoutShell {...shell} canvas={<GlossaryPage initial={query}/>}/>
-  const extra={
-    can:()=>canLab(can,setCan),
-    i2c:()=>i2cLab(i2c,setI2c),
-    interleaved:()=>interleavedPfcLab(multi,setMulti),
-    vienna:()=>viennaLab(vienna,setVienna),
-    flyback:()=>flybackLab(flyback,setFlyback),
-    forward:()=>forwardLab(forward,setForward),
-    dab:()=>dabLab(dab,setDab)
-  }
-  if(active!=='llc'&&active!=='pfc'){
-    const {canvas,panel}=extra[active]()
-    return <OpenGlossary.Provider value={id=>{setQuery(id);navigate('glossary')}}>
-      <LayoutShell {...shell} canvas={canvas} console={panel}/>
-    </OpenGlossary.Provider>
-  }
+  const [inputs,setInputs]=useState(initial)
 
-  const lab=active
-  const state=states[lab]
-  function update(patch:Partial<LabState>){
-    const changed={...state,...patch}
-    setCauses({...causes,[lab]:explanation(lab,state,changed)})
-    setStates({...states,[lab]:changed})
-  }
-  const {canvas,panel}=labs[lab]({state,half,setHalf,cause:causes[lab],update,reset:()=>update(defaultCascade)})
+  // Each pure lab factory computes its simulation, reference curves and
+  // channel arrays together. Inactive modules never run in the background.
+  const view=useMemo(()=>{
+    const set=<K extends keyof Inputs>(key:K)=>(value:Inputs[K])=>
+      setInputs(prev=>({...prev,[key]:value}))
+    switch(active){
+      case 'glossary': return {canvas:<GlossaryPage initial={query}/>,panel:undefined}
+      case 'can': return canLab(inputs.can,set(active))
+      case 'i2c': return i2cLab(inputs.i2c,set(active))
+      case 'interleaved': return interleavedPfcLab(inputs.interleaved,set(active))
+      case 'vienna': return viennaLab(inputs.vienna,set(active))
+      case 'flyback': return flybackLab(inputs.flyback,set(active))
+      case 'forward': return forwardLab(inputs.forward,set(active))
+      case 'dab': return dabLab(inputs.dab,set(active))
+    }
+    const state=states[active]
+    const update=(patch:Partial<LabState>)=>{
+      const changed={...state,...patch}
+      setCauses(prev=>({...prev,[active]:explanation(active,state,changed)}))
+      setStates(prev=>({...prev,[active]:changed}))
+    }
+    const lab=active==='llc'?llcLab:pfcLab
+    return lab({state,half,setHalf,cause:causes[active],update,reset:()=>update(defaultLab)})
+  },[active,inputs,states,half,causes,query])
   return <OpenGlossary.Provider value={id=>{setQuery(id);navigate('glossary')}}>
-    <LayoutShell {...shell} canvas={canvas} console={panel}/>
+    <LayoutShell active={active} onNavigate={id=>{setQuery('');navigate(id)}} canvas={view.canvas} console={view.panel}/>
   </OpenGlossary.Provider>
 }

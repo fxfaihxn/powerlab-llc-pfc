@@ -21,7 +21,7 @@ export function llcLab({state,update,reset,cause}:LabProps) {
   const compare=(p:typeof halfOp)=>(p.iPeak/Math.SQRT2).toFixed(2)+' A / '+p.loss.toFixed(1)+' W'
   return {
     canvas:<Monitor initial={['Vgs(Q1)','Vds(Q1)','Ir']} period={4000*100/llc.fswKhz}
-      pcb={<PcbSchematic key={llc.topology} lab="llc" state={state} op={op}
+      pcb={<PcbSchematic lab="llc" state={state} op={op}
         title={'LLC '+(full?'全桥':'半桥')+'谐振变换器'}
         action={<Toggle labels={['半桥 LLC','全桥 LLC']} selected={+full}
           change={i=>adjust({topology:i?'full-bridge':'half-bridge'})}/>}/>}

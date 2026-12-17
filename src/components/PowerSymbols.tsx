@@ -1,5 +1,5 @@
-import {useLayoutEffect,useRef,useState} from 'react'
-import {usePhase} from './Microscope'
+import {memo,useLayoutEffect,useRef,useState} from 'react'
+import {observePlayback,useFlowRate} from './Microscope'
 
 // Batch nested path measurements and speed updates into one SMIL resample.
 // Otherwise a particle added after pausing can remain at SVG origin (0,0).
@@ -22,22 +22,11 @@ export function useCircuitClock(playing:boolean){
   useLayoutEffect(()=>refreshPaused(ref.current!))
   useLayoutEffect(()=>{
     const svg=ref.current!
-    let visible=svg.getClientRects().length>0
-    function sync(){
-      if(playing&&visible&&!document.hidden)svg.unpauseAnimations()
+    if(!playing){svg.pauseAnimations();return}
+    return observePlayback(svg,visible=>{
+      if(visible)svg.unpauseAnimations()
       else svg.pauseAnimations()
-    }
-    const observer=new IntersectionObserver(([entry])=>{
-      visible=entry.isIntersecting&&entry.intersectionRatio>0
-      sync()
     })
-    observer.observe(svg)
-    document.addEventListener('visibilitychange',sync)
-    sync()
-    return ()=>{
-      observer.disconnect()
-      document.removeEventListener('visibilitychange',sync)
-    }
   },[playing])
   return ref
 }
@@ -68,36 +57,57 @@ function Particle({d,duration,offset,reverse,inset}:{
 }
 
 type WireProps={d:string,current:number,gold?:boolean,flow?:string}
-export function Conductor({d,current,gold=false,flow}:WireProps){
+export const Conductor=memo(function Conductor({d,current,gold=false,flow}:WireProps){
+  const active=Math.abs(current)>1e-8
+  const velocity=active?Math.sign(current)*(64+10*Math.round(2*Math.log2(1+Math.abs(current)))):0
+  return <g data-flow={flow} data-amps={current} className={'power-wire '+(!active?'idle':gold?'returning':'feeding')}>
+    <Trace d={d} velocity={velocity}/>
+  </g>
+})
+
+// Exact current remains available for probes. Paths and SMIL only depend
+// on geometry, direction and the displayed velocity band.
+const Trace=memo(function Trace({d,velocity}:{d:string,velocity:number}){
   const ref=useRef<SVGPathElement>(null)
   const [length,setLength]=useState(0)
   useLayoutEffect(()=>{setLength(ref.current!.getTotalLength())},[d])
-  const {flowRate}=usePhase()
-  const active=Math.abs(current)>1e-8
+  const flowRate=useFlowRate()
+  const active=velocity!==0
   const count=active&&length>=14?Math.max(1,Math.round(length/112)):0
-  const speed=flowRate*(64+10*Math.round(2*Math.log2(1+Math.abs(current))))
+  // Keep the prior finite duration when freezing the SVG timeline.
+  const lastRate=useRef(1)
+  useLayoutEffect(()=>{if(flowRate>0)lastRate.current=flowRate},[flowRate])
+  const speed=(flowRate||lastRate.current)*Math.abs(velocity)
   const inset=length<34?0.29:9/length
-  return <g data-flow={flow} data-amps={current} className={'power-wire '+(!active?'idle':gold?'returning':'feeding')}>
+  return <>
     {active&&<path d={d} strokeWidth="9" opacity=".16"/>}
     <path ref={ref} d={d}/>
-    {Array.from({length:count},(_,i)=><Particle key={i} d={d} reverse={current<0}
+    {Array.from({length:count},(_,i)=><Particle key={i} d={d} reverse={velocity<0}
       inset={inset} duration={Math.max(length*(1-2*inset),28)/speed} offset={(i+0.5)/count}/>)}
-  </g>
-}
+  </>
+})
 
-export function Junction({x,y}:{x:number,y:number}){
+export const Junction=memo(function Junction({x,y}:{x:number,y:number}){
   return <circle cx={x} cy={y} r="4.5" fill="#bcf5ff" stroke="none"/>
-}
+})
 
 // D at y = -36, S at +36. The intrinsic diode conducts from S to D.
 // Rotating a pair by ±90° puts their sources at the same midpoint.
 export function Mosfet({x,y,name,on,current,body=false,labelX=70,angle=0,compact=false}:{
   x:number,y:number,name:string,on:boolean,current:number,body?:boolean,labelX?:number,angle?:number,compact?:boolean
 }){
+  return <g data-device={name} data-on={on} data-body={body} data-amps={current}
+    transform={'translate('+x+' '+y+')'} aria-label={name+(on?' ON':body?' OFF · 体二极管续流':' OFF')}>
+    <FetSymbol {...{name,on,body,angle,compact,labelX}}/>
+  </g>
+}
+
+const FetSymbol=memo(function FetSymbol({name,on,body,angle,compact,labelX}:{
+  name:string,on:boolean,body:boolean,angle:number,compact:boolean,labelX:number
+}){
   const drive=on?'#48ffb0':'#6a839a'
   const active=on||body
-  return <g data-device={name} data-on={on} data-body={body} data-amps={current}
-    transform={`translate(${x} ${y})`} aria-label={name+(on?' ON':body?' OFF · 体二极管续流':' OFF')}>
+  return <>
     <g transform={`rotate(${angle}) scale(${compact?0.75:1})`} strokeWidth="3" strokeLinecap="round">
       <path d="M0 -36V-22 M0 22V36" stroke={active?'#c0fff1':'#6a839a'}/>
       <g className={on?'fet-live':undefined} stroke={drive}>
@@ -114,8 +124,8 @@ export function Mosfet({x,y,name,on,current,body=false,labelX=70,angle=0,compact
     </g>
     {!compact&&<><text x={labelX} y="-5">{name}</text>
       <text className={on?'on':'off'} x={labelX} y="28">{on?'ON':'OFF'}</text></>}
-  </g>
-}
+  </>
+})
 
 export function PowerDiode({x,y,angle=0,name,current}:{
   x:number,y:number,angle?:number,name:string,current:number

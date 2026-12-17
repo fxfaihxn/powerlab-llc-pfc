@@ -1,4 +1,4 @@
-import { Monitor, Slider, Telemetry, Theory, Toggle, Tuning } from '../components/LabControls'
+import {patchInput, Monitor, Slider, Telemetry, Theory, Toggle, Tuning } from '../components/LabControls'
 import { Oscilloscope, type Channel } from '../components/Oscilloscope'
 import { MultiBoard } from '../components/RectifierBoard'
 import { defaultInterleavedPfc as defaults, simulateInterleavedPfc } from '../engine/interleavedPfc'
@@ -6,7 +6,7 @@ import { multiInputPair, type MultiInput } from './pfcSampling'
 
 const modes=['ccm','crm','tcm'] as const
 export function interleavedPfcLab(p:MultiInput,set:(p:MultiInput)=>void){
-  const change=(patch:Partial<MultiInput>)=>set({...p,...patch})
+  const change=patchInput(p,set)
   const op=simulateInterleavedPfc(p)
   const s=op.switching
   const duration=1000/op.fswKhz
@@ -26,7 +26,7 @@ export function interleavedPfcLab(p:MultiInput,set:(p:MultiInput)=>void){
   const actions=<><Toggle labels={['CCM','CrM','TCM']} selected={modes.indexOf(p.mode)} change={i=>change({mode:modes[i]})}/>
     <Toggle labels={['正半周','负半周']} selected={+(p.acHalfCycle<0)} change={i=>change({acHalfCycle:i?-1:1})}/></>
   return {
-    canvas:<Monitor initial={currents.map(c=>c.label)} scopeName="交错电流" label="驱动与母线"
+    canvas:<Monitor initial={currents.map(c=>c.label)}
       pcb={<MultiBoard p={p} op={op} actions={actions}/>}
       scope={<Oscilloscope key={p.phases+p.mode} syncPhase title="交错电流" duration={duration} unit="μs" info={info} channels={currents}/>}
       chart={<Oscilloscope key={p.mode} syncPhase title="驱动与母线" duration={duration} unit="μs" info={info} channels={volts}/>}/>,

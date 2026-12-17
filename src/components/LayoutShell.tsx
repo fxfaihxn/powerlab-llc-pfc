@@ -34,7 +34,7 @@ export function LayoutShell({active, onNavigate, canvas, console: panel}: ShellP
           <svg width="38" height="38" viewBox="0 0 38 38" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden>
             <path d="M1 3h10v4a4 4 0 0 1 0 8 4 4 0 0 1 0 8 4 4 0 0 1 0 8v4H1M37 3H27v4a4 4 0 0 0 0 8 4 4 0 0 0 0 8 4 4 0 0 0 0 8v4h10M18 6v26m3-26v26"/>
           </svg>
-          POWER<span>LAB</span><small className="version">v5.0</small>
+          POWER<span>LAB</span><small className="version">v6.0</small>
           <InstallPwaButton/>
         </div>
         <nav aria-label="实验模块">
@@ -47,8 +47,8 @@ export function LayoutShell({active, onNavigate, canvas, console: panel}: ShellP
       {group.items.map(([id,name])=><button key={id} aria-pressed={active===id} onClick={()=>onNavigate(id)}>{name}</button>)}
     </div>}
     {!panel?<main className="dictionary">{canvas}</main>:<StageProvider key={active}><main>
-      <section key={'screen-'+active} className="screen" aria-label="实时仿真">{canvas}</section>
-      <aside key={active} aria-label="控制台">{panel}</aside>
+      <section className="screen" aria-label="实时仿真">{canvas}</section>
+      <aside aria-label="控制台">{panel}</aside>
     </main></StageProvider>}
   </div>
 }

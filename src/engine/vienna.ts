@@ -57,6 +57,31 @@ export function getViennaPhaseState(p:ViennaInput,phase01:number){
   return point(p,range('phase',phase01,0,1),12)
 }
 
+export type Sector=1|2|3|4|5|6
+export const viennaModes=['charge-all','boost-pos','boost-neg','neutral-balance'] as const
+export type ViennaMode=typeof viennaModes[number]
+
+export function getViennaModeState(p:ViennaInput,sector:Sector,subMode:ViennaMode){
+  validate(p)
+  if(!Number.isInteger(sector)||sector<1||sector>6||!viennaModes.includes(subMode))
+    throw new RangeError('sector/mode')
+  // Sample away from zero crossings. Clamp one of the two same-sign
+  // phases for balancing, leaving both a source and a return at the rails.
+  const phase=(sector-0.5)/6
+  const s=point(p,phase)
+  const majority=s.legs.filter(l=>l.i>0).length===2?1:-1
+  const tap=s.legs.findIndex(l=>Math.sign(l.i)===majority)
+  const legs=s.legs.map(({v,i},k)=>{
+    const on=subMode==='charge-all'||(subMode==='boost-pos'?i<0:
+      subMode==='boost-neg'?i>0:k===tap)
+    const upper=!on&&i>0,lower=!on&&i<0
+    return {v,i,on,upper,lower,pole:upper?s.vBusPos:lower?s.vBusNeg:0}
+  })
+  const [a,b,c]=legs
+  return {...s,phase,sector,subMode,legs,sa:a.on,sb:b.on,sc:c.on,van:a.pole,
+    iNeutral:legs.reduce((sum,l)=>sum+(l.on?l.i:0),0)}
+}
+
 export function simulateVienna(p:ViennaInput){
   validate(p)
   const count=1200

@@ -47,7 +47,7 @@ export function pfcLab({state,update,reset,cause,half,setHalf}:LabProps){
   const w=op.waveforms,s=op.switching
   const duration=w.at(-1)!.timeMs
   return {
-    canvas:<Monitor scopeName={index?'开关周期':'整流脉冲'} label="工频波形"
+    canvas:<Monitor
       period={index?Math.max(1800,Math.min(9000,400000/op.ref.fswKhz)):6000}
       initial={index===3?['Vgs(Ql)','Vds(Ql)','IL']:index?['Vgs(Q1)','Vds(Q1)','IL']:['Vbulk','Iin']}
       pcb={<PcbSchematic state={state} op={op} lab="pfc" half={half} setHalf={setHalf} title={titles[index]}

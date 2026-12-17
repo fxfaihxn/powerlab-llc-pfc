@@ -1,5 +1,5 @@
 import {ChartSpline} from 'lucide-react'
-import {Monitor,Slider,Telemetry,Theory,Toggle,Tuning} from '../components/LabControls'
+import {patchInput,Monitor,Slider,Telemetry,Theory,Toggle,Tuning} from '../components/LabControls'
 import {DabBoard} from '../components/IsolatedBoard'
 import {Oscilloscope} from '../components/Oscilloscope'
 import {trace,usePlot} from '../components/usePlot'
@@ -47,13 +47,13 @@ function PowerCurve({op,phi,tune}:{op:ReturnType<typeof simulateDab>,phi:number,
 }
 
 export function dabLab(p:DabInput,set:(p:DabInput)=>void){
-  const change=(patch:Partial<DabInput>)=>set({...p,...patch})
+  const change=patchInput(p,set)
   const op=simulateDab(p),s=op.switching
   const tune=(phiDeg:number)=>change({phiDeg})
   const zvs=(yes:boolean)=>yes?'ZVS':'失去 ZVS'
   return {
-    canvas:<Monitor initial={['Vab','Vcd′','ILk']} scopeName="桥臂波形" label="功率曲线"
-      pcb={<DabBoard op={op} v1={p.v1} v2={p.v2}/>}
+    canvas:<Monitor initial={['Vab','Vcd′','ILk']}
+      pcb={<DabBoard shift={p.phiDeg/360} op={op} v1={p.v1} v2={p.v2}/>}
       scope={<Oscilloscope syncPhase title="桥臂波形" duration={1000/p.fswKhz} unit="μs" info={p.fswKhz+' kHz'}
         channels={[
           {label:'Vab',unit:'V',data:s.map(x=>x.vAb)},

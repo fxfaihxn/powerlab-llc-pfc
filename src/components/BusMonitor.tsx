@@ -1,3 +1,4 @@
+import {useCircuitClock} from './PowerSymbols'
 import {useState} from 'react'
 import {Cable} from 'lucide-react'
 import {highThreshold,type Field} from '../engine/comms'
@@ -38,11 +39,12 @@ function Packet({path,back=false}:{path:string,back?:boolean}){
 }
 
 function BusDiagram({can,terminated,arb,risk,message,reply}:Props){
+  const svg=useCircuitClock(true)
   const high=can?'M174 65H258'+('c23 0 24 42 47 42s24 -42 47 -42').repeat(3)+'H626':'M174 68H626'
   const low=can?'M174 107H258'+('c23 0 24 -42 47 -42s24 42 47 42').repeat(3)+'H626':'M174 128H626'
   return <>
     <div className="bus-message"><span>{message}</span><strong className={risk?'warn':'good'}>{reply}</strong></div>
-    <svg className="bus-diagram" viewBox="0 0 800 164" role="img" aria-label={can?'主控 MCU 向电源模块发送 CAN 指令':'主控 CPU 通过开漏总线访问数字电源芯片'}>
+    <svg ref={svg} className="bus-diagram" viewBox="0 0 800 164" role="img" aria-label={can?'主控 MCU 向电源模块发送 CAN 指令':'主控 CPU 通过开漏总线访问数字电源芯片'}>
       <g className={risk?'gold':'copper'}>
         <path d={high}/><path d={low} stroke={can?'#fac168':undefined}/>
         {can?<><path d="M224 65v5l-8 5 16 7 -16 7 8 6V107"/>
@@ -74,7 +76,7 @@ export function BusMonitor(props:Props){
   const pad=can?96:128
   const from=Math.max(0,selected.start-pad),to=Math.min(count,selected.end+pad)
   const common={unit:'μs',sampleStep:stepUs,info:status,threshold:can?undefined:highThreshold}
-  return <Monitor initial={channels.map(c=>c.label)} period={0} boardName="帧解码" scopeName="整帧波形" label="字段细节"
+  return <Monitor initial={channels.map(c=>c.label)} period={0}
     pcb={<article className="glass bus-panel">
       <h2><Cable/>{title}<b className={risk?'warn':'good'}>{status}</b></h2>
       <BusDiagram {...props}/>

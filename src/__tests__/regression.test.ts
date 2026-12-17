@@ -1,8 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { defaultPfc, simulatePfc, type PfcMode } from '../engine/pfc'
 import { defaultLlc, operatingPoint, simulateLlc } from '../engine/llc'
-import { defaultCascade, loadStepPreset, simulateCascade } from '../engine/cascade'
-import { missions } from '../engine/missions'
 
 // 递归断言所有数值字段均为有限数（捕获 NaN / ±Infinity）。
 function expectFinite(value: unknown, label: string) {
@@ -82,26 +80,6 @@ describe('边界防御：极端合法输入不产生 NaN / Infinity', () => {
     }
   })
 
-  it('级联在 UI 可达区间内（含最低跌落）不产生 NaN / Infinity', () => {
-    for (const vacRms of [85, 220, 265]) {
-      for (const sagVacRms of [85, vacRms]) {
-        for (const loadFactor of [1, 1.25, 2]) {
-          const input = {
-            ...defaultCascade,
-            pfc: { ...defaultPfc, vacRms },
-            sagVacRms,
-            loadFactor,
-          }
-          const op = simulateCascade(input)
-          expectFinite({
-            efficiency: op.efficiency, powerIn: op.powerIn, powerOut: op.powerOut,
-            pfcEfficiency: op.pfcEfficiency, llcEfficiency: op.llcEfficiency,
-            losses: op.losses, waveforms: op.waveforms,
-          }, `cascade ${vacRms}/${sagVacRms}/${loadFactor}`)
-        }
-      }
-    }
-  })
 })
 
 describe('拓扑与物理关系回归', () => {
@@ -131,18 +109,6 @@ describe('拓扑与物理关系回归', () => {
     expectFinite(operatingPoint({...defaultLlc,...limits}), 'LLC limits')
     for (const patch of [{turnsRatioN:2001},{rLoadOhm:0.00009},{rLoadOhm:NaN}]) {
       expect(()=>operatingPoint({...defaultLlc,...patch})).toThrow(RangeError)
-    }
-  })
-
-  it('20% → 100% 阶跃恢复额定功率，跌落与阶跃后输出均值保持 12 V', () => {
-    const ratedPower = 12 ** 2 / defaultLlc.rLoadOhm
-    const step = simulateCascade(loadStepPreset)
-    expect(step.waveforms[0].powerOut).toBeCloseTo(ratedPower / 5, 2)
-    expect(step.powerOut).toBeCloseTo(ratedPower, 2)
-    for (const op of [step,simulateCascade({...defaultCascade,loadFactor:1}),simulateCascade(defaultCascade)]) {
-      expect(op.meanVout).toBeCloseTo(12, 5)
-      expect(op.outputError).toBeLessThan(0.02)
-      expect(op.waveforms.some(x=>x.saturated)).toBe(false)
     }
   })
 
@@ -176,44 +142,6 @@ describe('拓扑与物理关系回归', () => {
     }
   })
 
-  it('级联输入跌落：40 ms 处vac 阶跃、母线回稳、输出回到 12 V', () => {
-    const op = simulateCascade(defaultCascade)
-    const w = op.waveforms
-    // dt = 0.25 ms → 索引 160 对应 40 ms。
-    expect(w[159].vacRms).toBe(defaultCascade.pfc.vacRms)
-    expect(w[160].vacRms).toBe(defaultCascade.sagVacRms)
-    const tail = w.slice(-200)
-    const busMean = tail.reduce((s, x) => s + x.bus, 0) / tail.length
-    expect(Math.abs(busMean - 400)).toBeLessThan(2)
-    expect(Math.max(...tail.map(x => Math.abs(x.vOut - 12)))).toBeLessThan(0.25)
-    // 自动调频确实随跌落/负载变化而动作。
-    expect(new Set(w.map(x => Math.round(x.fswKhz * 100))).size).toBeGreaterThan(1)
-  })
-})
-
-describe('闯关微课：初始失败 → 目标通关', () => {
-  const solutions: Record<string, typeof defaultCascade> = {
-    harmonics: { ...defaultCascade, pfc: { ...defaultPfc, mode: 'boost-ccm' } },
-    bridgeless: { ...defaultCascade, pfc: { ...defaultPfc, mode: 'totem-pole' } },
-    zvs: { ...defaultCascade, llc: { ...defaultLlc, fswKhz: 100 } },
-    drift: { ...defaultCascade, llc: { ...defaultLlc, fswKhz: 100, rLoadOhm: 2 } },
-    'ride-through': { ...defaultCascade, pfc: { ...defaultPfc, vBusTarget: 400 } },
-  }
-
-  it.each(missions)('$id 的 preset 判失败、目标解判通关，且 preset 不被 evaluate 修改', m => {
-    const preset = structuredClone(m.preset)
-    const initial = m.evaluate(preset)
-    expect(initial.passed).toBe(false)
-    expect(initial.progress).toBeLessThan(100)
-    expect(initial.diagnosticHint).not.toBe('目标已达成')
-
-    const solved = m.evaluate(solutions[m.id])
-    expect(solved.passed).toBe(true)
-    expect(solved.progress).toBe(100)
-    expect(solved.diagnosticHint).toBe('目标已达成')
-
-    expect(preset).toEqual(m.preset)
-  })
 })
 
 describe('非法输入防御', () => {
@@ -222,7 +150,5 @@ describe('非法输入防御', () => {
     expect(() => simulatePfc({ ...defaultPfc, powerOut: Infinity })).toThrow(RangeError)
     expect(() => simulateLlc({ ...defaultLlc, crNf: 0 })).toThrow(RangeError)
     expect(() => simulateLlc({ ...defaultLlc, topology: 'x' as typeof defaultLlc.topology })).toThrow(RangeError)
-    expect(() => simulateCascade({ ...defaultCascade, sagVacRms: 250 })).toThrow(RangeError)
-    expect(() => simulateCascade({ ...defaultCascade, pfc: { ...defaultPfc, mode: 'rectifier' } })).toThrow(RangeError)
   })
 })

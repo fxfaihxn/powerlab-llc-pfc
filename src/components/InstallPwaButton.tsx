@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { Download, Share, PlusSquare, Ellipsis, X } from 'lucide-react'
+import { Download, PlusSquare, Ellipsis, X } from 'lucide-react'
 
 interface InstallPrompt extends Event {
   prompt(): Promise<void>
@@ -7,8 +7,7 @@ interface InstallPrompt extends Event {
 }
 
 function standalone() {
-  return matchMedia('(display-mode: standalone)').matches ||
-    !!(navigator as Navigator & {standalone?:boolean}).standalone
+  return matchMedia('(display-mode: standalone)').matches
 }
 
 function useServiceWorkerUpdate() {
@@ -52,9 +51,6 @@ export function InstallPwaButton() {
   const [busy, setBusy] = useState(false)
   const pending = useRef<InstallPrompt | null>(null)
   const guide = useRef<HTMLDialogElement>(null)
-  const ios = /iPhone|iPad|iPod/.test(navigator.userAgent) ||
-    (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1)
-
   useEffect(() => {
     const display = matchMedia('(display-mode: standalone)')
     function capture(event:Event) {
@@ -109,8 +105,8 @@ export function InstallPwaButton() {
           <button className="icon ml-auto" aria-label="关闭安装说明" onClick={() => guide.current?.close()}><X/></button>
         </h2>
         <ol>
-          <li>{ios ? <Share/> : <Ellipsis/>}{ios ? '1. 点击浏览器底部的分享图标' : '1. 打开浏览器菜单'}</li>
-          <li><PlusSquare/>{ios ? '2. 选择「添加到主屏幕」' : '2. 选择「安装应用」或「添加到主屏幕」'}</li>
+          <li><Ellipsis/>1. 打开浏览器菜单</li>
+          <li><PlusSquare/>2. 选择「安装应用」</li>
         </ol>
         <small>首次联网加载完成后，即可离线使用实验室。</small>
       </div>
