@@ -1,3 +1,4 @@
+import type {InterleavedPfcInput,getInterleavedPhaseState,simulateInterleavedPfc} from '../engine/interleavedPfc'
 import {deadTimeUs,type simulateLlc} from '../engine/llc'
 import type {PfcMode,simulatePfc} from '../engine/pfc'
 import type {simulateFlyback} from '../engine/flyback'
@@ -158,33 +159,127 @@ export function dabGuide(op:ReturnType<typeof simulateDab>,shift:number,t:number
   return {items,current:shift?current:current-1,devices,path,why:!shift&&!dead?'两桥没有移相，平均功率为零。电压不匹配时仍可能有环流。':why}
 }
 
-type Arm={qh:string,ql:string,high:boolean,dead:boolean,state:string,i:number}
-export function multiGuide(mode:'ccm'|'crm'|'tcm',duty:number,deadFraction:number,arms:Arm[]):ModeGuide{
-  const legs=arms.slice(0,-1),step=1/legs.length
-  const first=legs[0],second=legs[1]
-  // Intersect L1 on with L2 off. Depending on duty, overlap can mean both
-  // charging or both discharging. At exact complement there is no overlap.
-  const stagger=(Math.max(0,duty+step-1)+Math.min(step,duty))/2
-  const overlap=(step+duty)/2
-  const same=first.state===second.state
-  const zero=Math.abs(first.i)<1e-8
-  const items=mode==='ccm'?[{name:'交错对消',t:stagger},{name:duty===step&&step===.5?'互补换相':'双相叠加',t:duty===step?.75:overlap}]:
-    mode==='crm'?[{name:'相 1 谷底过零',t:0},{name:'交错释能',t:(duty+1)/2}]:
-    [{name:'主开关储能',t:duty/2},{name:'负电流 · ZVS',t:1-deadFraction/2},{name:'同步续流释能',t:(duty+1)/2}]
-  const current=mode==='ccm'?Number(same||step===.5&&duty===.5&&first.state!=='储能'):
-    mode==='crm'?(zero?0:first.state==='储能'?-1:1):
-    first.dead||first.state==='反向'?1:first.state==='储能'?0:2
-  const devices=arms.map(a=>switches([a.qh,a.ql],[a.high&&!a.dead,!a.high&&!a.dead])+
-    (a.dead?' · '+(a.high?a.qh:a.ql)+' 体二极管导通':'')).join('\n')
-  const path=arms.map((a,i)=>{
-    const node=i===legs.length?'工频回路':'L'+(i+1)
-    const rail=a.high?'正母线':'负母线',via=a.high?a.qh:a.ql
-    return a.i>0?node+' → '+via+' → '+rail:a.i<0?rail+' → '+via+' → '+node:node+' 电流过零'
-  }).join('\n')
-  const why=mode==='ccm'?same?'两相同时'+first.state+'，电流变化同向叠加。调整占空比会改变重叠时间。':
-    '一相储能，另一相释能。两路电流一升一降，输入总纹波减小。':
-    mode==='crm'&&zero?'相 1 电流刚到零就重新开通，减小反向恢复损耗。其余相错开工作。':
-    mode==='tcm'&&current===1?'让电感电流短暂倒流，给两管的 Coss 充放电，体二极管钳位后主开关可零电压开通。':
-    first.state==='储能'?'主开关导通，电感电流爬升，分担输入电流。':'同步管接通，电感向母线释放能量。各相错开送电，减轻电容的纹波负担。'
-  return {items,current,devices,path,why,label:current<0?'相 1 储能':undefined}
+type MultiMode=InterleavedPfcInput['mode']
+type MultiOp=ReturnType<typeof simulateInterleavedPfc>
+type MultiState=ReturnType<typeof getInterleavedPhaseState>
+
+// Each 360°/N sector starts with a rising gate. The falling gate inside it
+// occurs at D mod (1/N). Coincident edges have no finite overlap interval.
+function continuousSteps(n:number,d:number,phase:number){
+  const items:Item[]=[]
+  const sector=Math.floor(phase*n)
+  const local=phase-sector/n
+  const edge=d-Math.floor(d*n)/n
+  const coincident=Math.abs(d*n-Math.round(d*n))<1e-10
+  if(n===2){
+    const late=d>.5&&!coincident
+    const overlap=coincident?'180° 完美对消换相点':late?'双相共储能':'双相共释能'
+    for(let k=0;k<2;k++){
+      // Above 50%, the overlap following the mixed interval extends into
+      // the next sector. The last such interval wraps through 0°.
+      const start=late?edge:0,end=late||coincident ? .5 : d
+      items.push({name:`相${k+1}储 · 相${2-k}释`,t:k/2+(start+end)/2},
+        {name:(k?'对称重叠':'双相重叠')+' · '+overlap,t:((k+1)/2+(d-.5)/2)%1})
+    }
+    const mixed=sector*2
+    const current=coincident?local===0?(mixed+3)%4:mixed:
+      local<edge?(late?(mixed+3)%4:mixed):(late?mixed:mixed+1)
+    return {items,current}
+  }
+
+  const count=(on:number)=>on===3?'三相共储':on===0?'三相共释':on+'储'+(3-on)+'释'
+  const rising=coincident?Math.round(n*d):Math.ceil(n*d)
+  const secondStart=(k:number)=>coincident?(k+.5)/n:k/n+edge
+  for(let k=0;k<n;k++){
+    // Sample just after simultaneous edges to avoid floating point ties
+    // in the simulator's local time subtraction at 120° and 240°.
+    items.push({name:`L${k+1}开通 · ${count(rising)}`,t:k/n+(coincident?1e-12:0)},
+      {name:`${k*120}°段 · ${count(coincident?rising:rising-1)}`,t:coincident?secondStart(k):(secondStart(k)+(k+1)/n)/2})
+  }
+  return {items,current:sector*2+Number(phase>=secondStart(sector))}
+}
+
+function valleySteps(mode:MultiMode,n:number,op:MultiOp,dead:number){
+  const items:Item[]=[]
+  const d=op.duty,reverse=op.iNeg/op.phaseRipple
+  // In the 180° case sample the intersection of positive main-switch
+  // current and positive synchronous current, even at extreme duty.
+  const offset=n===2?(Math.max(d*reverse,d-.5)+Math.min(d,.5-(1-d)*reverse))/2:1/6
+  for(let k=0;k<n;k++){
+    const lead='相'+(k+1)
+    const peers=[1,2,3].filter(i=>i!==k+1).join('/')
+    const active=offset<d*reverse?'反向回零':'储'
+    items.push({name:lead+(mode==='crm'?'过零 · ZCS':'负流 · ZVS'),
+      t:mode==='crm'?k/n:(k===0?1:k/n)-dead/2},
+      {name:n===2?lead+'储 · 相'+(2-k)+'释':lead+active+' · '+peers+'交错',t:k/n+offset})
+  }
+  return items
+}
+
+export function multiGuide(mode:MultiMode,op:MultiOp,phase:number,s:MultiState){
+  const n=s.legs.length,t=phase===1?0:phase
+  const half=s.sl1On?-1:1
+  const line=s.sl1On?'负半周':'正半周'
+  // The board illustrates at most 80 ns of dead time, entirely inside
+  // the negative tail of the synchronous ramp. Share it with the guide.
+  const deadFraction=mode==='tcm'?Math.min(80e-6*op.fswKhz,op.iNeg*(1-op.duty)/op.phaseRipple):0
+  const legs=s.legs.map(({current,highOn,on},k)=>{
+    const local=(t-k/n+1)%1
+    const dead=current<0&&local>1-deadFraction
+    const zero=mode==='crm'&&Math.abs(current)<1e-8
+    const high=dead?s.sl1On:highOn
+    const qh='QH'+(k+1),ql='QL'+(k+1)
+    const state=dead?'负流 ZVS 死区':zero?'过零 ZCS':current<0?(on?'负流回零':'反向蓄流'):on?'储能':'向母线释能'
+    return {id:'L'+(k+1),qh,ql,high,dead,zero,on,state,i:half*current,via:high?qh:ql}
+  })
+  const event=legs.findIndex(l=>l.dead||l.zero)
+  const {items,current}=mode==='ccm'?continuousSteps(n,op.duty,t):{
+    items:valleySteps(mode,n,op,deadFraction),
+    current:event>=0?2*event:2*Math.floor(t*n)+1
+  }
+
+  const groups=new Map<string,string[]>()
+  for(const {id,state} of legs){
+    const ids=groups.get(state)??[]
+    ids.push(id)
+    groups.set(state,ids)
+  }
+  const summary=Array.from(groups,([state,ids])=>ids.length+' 相'+state+'（'+ids.join('、')+'）').join('，')
+  const devices=[`开关周期 ${(360*t).toFixed(2)}° · 占空比 D = ${(100*op.duty).toFixed(2)}%`,
+    line+' · 工频慢管 '+switches(['SL1','SL2'],[s.sl1On,s.sl2On]),
+    (s.sl1On?'上管 QH 主开关，下管 QL 同步整流':'下管 QL 主开关，上管 QH 同步整流')+'（各桥臂）',
+    ...legs.map(l=>l.id+' '+l.state+' · '+switches([l.qh,l.ql],[l.high&&!l.dead,!l.high&&!l.dead])+
+      (l.dead?' · '+l.via+' 体二极管导通':''))].join('\n')
+  const slowPath=['交流下端',s.sl1On?'SL1':'SL2',s.sl1On?'正母线':'负母线']
+  const path=[line+' · '+(s.iIn>0?slowPath.reverse():slowPath).join(' → ')+'（净电流）',
+    ...legs.map(l=>{
+      const via=l.via+(l.dead?' 体二极管':'')
+      const rail=l.high?'正母线':'负母线'
+      if(l.zero)return l.id+' 电流过零，'+via+' 刚开通'
+      const nodes=['交流上端',l.id,via,rail]
+      return (l.i<0?nodes.reverse():nodes).join(' → ')+'（'+l.state+'）'
+    })].join('\n')
+
+  const rising=legs.filter(l=>l.on).length
+  const slopes=rising===n?'电感电流同时上升，输入能量先存入磁场，负载暂由母线电容供电。':
+    rising===0?'电感电流同时下降，正向电流汇入母线，超过负载需求的部分给电容充电。':
+    `${rising} 路电流上升、${n-rising} 路下降，输入端只看到相加后剩下的变化。`
+  const soft=mode==='ccm'?'CCM 谷值仍大于零，换管时电流不断，需注意硬开关损耗。':
+    mode==='crm'?(event>=0?legs[event].id+' 的同步管电流刚好降到零，主开关此时接手（ZCS），避免强行截断电流，减轻反向恢复损耗。':
+      '主开关接通时电感吸收能量，同步管接手后电感向母线送电。等电流自然归零再开通（ZCS），可减轻反向恢复。'):
+    (event>=0?legs[event].id+' 的主开关和同步管都已关断。':'同步管延迟关断，让电感短暂反向蓄流。')+
+      '死区内负电流给桥臂的输出电容 Coss 充放电，主开关体二极管把管压钳在零附近。此时开通（ZVS）可降低开通损耗，代价是额外的反向电流发热。'
+  const ripple=op.totalRipple<1e-8?'此时各路上升和下降的斜率之和恰好为零，理想输入纹波完全对消。':
+    `相比所有支路同步开关，输入纹波峰峰值从 ${(n*op.phaseRipple).toFixed(2)} A 降到 ${op.totalRipple.toFixed(2)} A。`
+  const cap=n===2&&mode==='crm'?'以 D = 50% 为例，相比同步开关，轮流送电使母线电容的高频纹波电流峰峰值减半。':
+    '母线分批收到能量，电容需要吞吐的高频纹波电流通常更小。'
+  const why=summary+'。'+slopes+soft+'\n'+
+    `各路错开 ${360/n}°，每个开关周期重复 ${n} 次相同的接力，合成纹波呈 ${n} 倍频。`+ripple+
+    '高频小纹波更容易滤掉，EMI 滤波器可做小。'+cap+'这有助于减少并联电容，但仍要满足低频储能需求。\n'+
+    `均流时每路平均承担总电流的 1/${n}。导通发热随电流的平方增长（I²R），分流可降低每组开关和电感绕组的温升。`
+  const label=mode!=='ccm'&&event<0&&(
+    n===2&&!(groups.has('储能')&&groups.has('向母线释能'))||
+    n===3&&legs[Math.floor(t*n)].state!=='储能'
+  )?summary:undefined
+  return {items,current,devices,path,why,label,legs} satisfies ModeGuide & {legs:typeof legs}
 }

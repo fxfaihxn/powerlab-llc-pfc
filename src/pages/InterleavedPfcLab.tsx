@@ -54,7 +54,7 @@ export function interleavedPfcLab(p:MultiInput,set:(p:MultiInput)=>void){
         math="K=1-\frac{\Delta I_{total}}{N\Delta I_L},\quad \tfrac12LI_{neg}^2\ge\tfrac12C_{oss}V_{bus}^2"
         description="几路电感轮流储能。一路电流上升时，另一路正在下降，输入端只看到它们的和。"
         cycle={<>{p.mode==='ccm'?'CCM 谷值保持为正，换相时仍有电流。':p.mode==='crm'?'CrM 谷值刚好到零，此时开通实现 ZCS，理想情况下无反向恢复。':'TCM 让电流短暂反向，先给开关输出电容放电，再以零电压开通。'}负半周慢管换向，IL 按整流方向计。</>}
-        tip="试试 CrM 预设，再改变 Vac。两相占空比恰为一半时，两条斜坡完全抵消。对消率以各相同时开关为基准。"
+        tip={p.phases===2?'试试 CrM 预设，再改变 Vac。占空比恰为一半时，两条斜坡完全抵消。':'试试把母线调到 390 V，交流输入调到 260 V 或 130 V。D 为 1/3 或 2/3 时，三路理想电感纹波相互抵消。'}
         detail="各相延迟 360°/N。CCM 谷值至少保留均值的 5%，CrM 过零开通，TCM 以等效 200 pF 和 15% 反向电流裕量覆盖设定范围。ZVS 为理想能量判据，实际还需校核死区时间。效率按示例导阻与开关能量估算。"/>
     </>
   }

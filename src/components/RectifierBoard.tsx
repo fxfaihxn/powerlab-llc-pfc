@@ -18,26 +18,13 @@ const coil='a12 12 0 0 1 24 0'.concat(' a12 12 0 0 1 24 0'.repeat(3))
 export function MultiBoard({p,op,actions}:{p:InterleavedPfcInput & {freqLine?:50|60},op:ReturnType<typeof simulateInterleavedPfc>,actions:ReactNode}){
   const {phase}=usePhase()
   const s=getInterleavedPhaseState(p,op,phase)
-  // Display at most 80 ns of commutation, bounded by the negative-current
-  // interval. This is a visualization of the ideal model's ZVS assumption.
-  const deadFraction=p.mode==='tcm'?Math.min(80e-6*op.fswKhz,op.iNeg*(1-op.duty)/op.phaseRipple):0
-  const legs=s.legs.map((leg,k)=>{
-    const local=(phase-k/p.phases+1)%1
-    // Illustrate the final part of the reverse ramp as dead time. Current
-    // commutates to the incoming device's body diode before its gate rises.
-    const dead=leg.current<0&&local>1-deadFraction
-    const high=dead?p.acHalfCycle<0:leg.highOn
-    const i=p.acHalfCycle*leg.current
-    return {x:320+k*166,y:140+k*86/(p.phases-1),i,dead,high,
-      qh:'QH'+(k+1),ql:'QL'+(k+1),state:dead?'体二极管 ZVS':leg.current<0?'反向':leg.on?'储能':'同步续流'}
-  })
+  const guide=multiGuide(p.mode,op,phase,s)
+  const legs=guide.legs.map((leg,k)=>({...leg,x:320+k*166,y:140+k*86/(p.phases-1)}))
   const arms=[...legs,{x:818,y:262,i:-s.iIn,high:s.sl1On,dead:false,qh:'SL1',ql:'SL2',state:'工频'}]
-  const commutating=legs.find(l=>l.dead)
-  const stage=commutating?(commutating.high?commutating.qh:commutating.ql)+' · 反向电流经体二极管续流，准备 ZVS':
-    [s.sl1On?'SL1 负半周':'SL2 正半周',...legs.map((l,k)=>'L'+(k+1)+' '+l.state)].join(' · ')
+  const stage=[s.sl1On?'SL1 负半周':'SL2 正半周',...legs.map(l=>l.id+' '+l.state)].join(' · ')
   const bus=sum(arms.map(l=>l.high?l.i:0))
   return <Board title="交错并联图腾柱 PFC" stage={stage} badge={p.mode.toUpperCase()+' · '+360/p.phases+'°'} actions={actions}
-    guide={multiGuide(p.mode,op.duty,deadFraction,arms)}>
+    guide={guide}>
     <Source x={42} y={200}/>
     <Wire d="M42 175V140H103" current={s.iIn}/>
     {legs.map(({x,y,i},k)=>{
