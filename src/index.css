@@ -4,7 +4,7 @@
 :root { --cyan:var(--color-trace);--gold:var(--color-amber-lab);--green:var(--color-zvs);--muted:#9badc0;--edge:#2b313b;--panel:#161a21;--raised:#222832;--gap:clamp(12px,1.15vw,20px);
   --bar:clamp(68px,9vh,88px);color-scheme:dark;color:#edf7ff;font:15px/1.45 var(--font-sans);background:var(--color-obsidian) } * { scrollbar-width:thin;scrollbar-color:#355369 transparent }
 body{min-width:300px;background:var(--color-obsidian)}
-h2,.readout,.pcb-foot,.microscope,.scope-row,.scope-dial,.install-app,.install-guide li,.lookup h1,.lookup label,.filters,
+h2,.readout,.pcb-foot,.microscope,.scope-row,.scope-dial,.install-guide :is(h3,a,.cache),.lookup h1,.lookup label,.filters,
   .bus-message,.expand-board,.zoom-tools button,.mode-list button,.microscope label,.mode-strip>div,.mode-list,.zoom-tools{display:flex;align-items:center}
 .monitor .pcb,.instrument,.theory,main.dictionary,.entry,.bus-panel{display:flex;flex-direction:column}
 button,select,input{cursor:pointer} button,select{transition:color .15s,border-color .15s,background .15s} button:hover{color:var(--cyan)}
@@ -100,11 +100,21 @@ aside h2{font-size:15px}.theory section{padding-top:5px}.theory h3{margin-bottom
 @container (max-width:408px) {
   .scope-tools:has(.bulk-reference) h2{display:none} .scope-row{gap:2px;padding-inline:3px;font-size:10px} .scope-tools h2{font-size:11px} .scope-tools>button{padding-inline:3px}
   .scope-dial{font-size:10px} .scope-dial button{width:18px}}
-.tools .install-app{background:transparent;min-width:32px;padding:8px}
-.install-guide{margin:auto;padding:0;width:min(360px,92vw);max-height:92dvh;border:1px solid #457586;border-radius:14px;background:#101e2df5;color:#edf7ff;
-  box-shadow:0 20px 70px #0009;font:400 14px/1.5 var(--font-sans);letter-spacing:normal} .install-guide::backdrop{background:#030912b8;backdrop-filter:blur(8px)}
-.install-guide>div{padding:18px} .install-guide ol{display:grid;gap:12px;margin:16px 0;color:#cde7f6} .install-guide li{gap:10px} .install-guide svg{flex:none}
-@media(min-width:1024px) and (max-width:1199px) { .install-app{margin-left:6px;padding:0 6px} .brand .install-app svg{display:none} }
+.tools .install-app,.install-guide a{background:#163333;color:var(--cyan);border:1px solid #315b5b}.tools .install-app:hover,.install-guide a:hover{background:#1d4243;border-color:var(--cyan)}
+.install-guide{margin:auto;padding:0;width:min(440px,92vw);max-height:92dvh;border:1px solid #394550;border-radius:14px;background:var(--panel);color:#edf7ff;
+  box-shadow:0 20px 70px #0009;font:400 14px/1.55 var(--font-sans)} .install-guide::backdrop{background:#030912b8;backdrop-filter:blur(6px)}
+.install-guide>div{padding:22px}.install-guide h2{font-size:20px}.install-guide .icon{justify-content:center;padding:0}
+.install-guide section{margin-top:18px;padding-top:18px;border-top:1px solid var(--edge)}.install-guide h3{gap:9px;font-weight:600;font-size:16px}
+.install-guide h3 svg{color:var(--cyan);width:19px;height:19px}.install-guide p{margin-top:9px;color:#b9c4d4;font-size:13px}
+.install-guide .cache{margin-top:12px;gap:6px;justify-content:space-between;flex-wrap:wrap;font-size:12px;color:var(--muted)}
+.cache button{font-size:12px;padding:6px 9px;gap:5px}.cache svg{width:13px;height:13px}.cache button:disabled{opacity:.6;cursor:wait}
+.install-guide a,.tools .install-native{justify-content:center;gap:8px;padding:10px;border-radius:7px;font-size:14px;font-weight:600}
+.tools .install-native{margin-top:12px;width:100%;background:var(--cyan);color:#0b2426}.tools .install-native:hover{background:#97f1e9;color:#0b2426}
+.install-guide a+p{text-align:center;overflow-wrap:anywhere}
+@media(max-width:860px){.shell:not(.presenting) .bar{grid-template-columns:1fr auto;grid-template-rows:52px 38px;height:auto}
+  .bar nav{grid-area:2/1/3/-1;overflow-x:auto;justify-content:safe center;scrollbar-width:none}}
+@media(max-width:430px){.bar :is(.version,kbd){display:none}.bar nav button{padding:0 3px}.bar nav{font-size:13px}}
+@media(max-width:360px){.brand svg,.tools>button[aria-pressed] svg{display:none}}
 .bar button{white-space:nowrap} .scope-channels button{cursor:ns-resize} .scope-dial b{padding-left:5px}
 .scope .scope-hint{font:11px/18px var(--font-sans);color:#95b3cb;margin:0;background:var(--panel)} .scope .line-hint{display:block;flex:none}
 .line-hint button{min-height:20px;color:var(--cyan);padding-inline:4px}

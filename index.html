@@ -2,6 +2,13 @@
 <html lang="zh-CN">
   <head>
     <meta charset="UTF-8" />
+    <script>
+      window.addEventListener('beforeinstallprompt', e => {
+        e.preventDefault(); window.__pwaPrompt = e
+        window.dispatchEvent(new Event('pwa-prompt-ready'))
+      })
+      window.addEventListener('appinstalled', () => { window.__pwaInstalled = true; window.__pwaPrompt = undefined })
+    </script>
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <meta name="theme-color" content="#0c0f14" />
     <meta name="mobile-web-app-capable" content="yes" />
