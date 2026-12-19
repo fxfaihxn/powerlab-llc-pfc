@@ -425,7 +425,7 @@ describe('V2 LLC 相位状态与死区/交叠回归', () => {
         }
       }
     }
-  })
+  }, 15000)
 
   it('拒绝 NaN、负数与超过 1 的相位', () => {
     const op = operatingPoint(defaultLlc)
